@@ -1,6 +1,7 @@
 import { bonusZero, somar, TETO_CRITICO, TETO_REDUCAO, type Bonus } from "./bonus";
 import { ITENS_INICIAIS, LUGARES, item, type Lugar } from "./itens";
 import { talento, type Regra } from "./talentos";
+import { NOMES_POR_PONTO } from "./vozes";
 import { MISSOES, PISTAS_PARA_O_NOME, missao, type MissaoId } from "./missoes";
 
 /**
@@ -55,6 +56,8 @@ export interface FichaSave {
   nomes: string[];
   mortos: Record<string, number>;
   marcas: string[];
+  /** Nomes devolvidos a gente sem história própria (o gesto de não matar). */
+  devolvidos: number;
 }
 
 export interface GanhoXp { ganho: number; niveis: number }
@@ -81,6 +84,7 @@ export class Ficha {
   mortos = new Map<string, number>();
   /** Marcas soltas da história (conversas já tidas, carta aberta). */
   marcas = new Set<string>();
+  devolvidos = 0;
   private missoes = new Map<string, EstadoMissao>();
   dom = "luz";
 
@@ -101,6 +105,7 @@ export class Ficha {
     this.nomes.clear();
     this.mortos.clear();
     this.marcas.clear();
+    this.devolvidos = 0;
     this.missoes.clear();
   }
 
@@ -239,6 +244,13 @@ export class Ficha {
     this.nomes.add(id);
     return true;
   }
+  /** Devolveu o nome a um morto comum em vez de o derrubar. A cada cinco, um ponto de atributo. */
+  lembrarComum(): boolean {
+    this.devolvidos++;
+    if (this.devolvidos % NOMES_POR_PONTO !== 0) return false;
+    this.pontos++;
+    return true;
+  }
   contarMorto(kind: string): number {
     const n = (this.mortos.get(kind) ?? 0) + 1;
     this.mortos.set(kind, n);
@@ -252,7 +264,7 @@ export class Ficha {
       nivel: this.nivel, xp: this.xp, pontos: this.pontos, talentosLivres: this.talentosLivres,
       atributos: { ...this.atributos }, talentos: [...this.talentos], bolsa: [...this.bolsa], corpo: { ...this.corpo },
       missoes: Object.fromEntries([...this.missoes].map(([k, v]) => [k, { ...v }])),
-      nomes: [...this.nomes], mortos: Object.fromEntries(this.mortos), marcas: [...this.marcas],
+      nomes: [...this.nomes], mortos: Object.fromEntries(this.mortos), marcas: [...this.marcas], devolvidos: this.devolvidos,
     };
   }
 
@@ -284,6 +296,7 @@ export class Ficha {
     }
     this.nomes = new Set(ids(o.nomes, 32));
     this.marcas = new Set(ids(o.marcas, 64));
+    this.devolvidos = int(o.devolvidos, 0, 99999, 0);
     for (const [k, n] of Object.entries(obj(o.mortos)).slice(0, 32)) if (k.length <= 24) this.mortos.set(k, int(n, 0, 99999, 0));
   }
 }

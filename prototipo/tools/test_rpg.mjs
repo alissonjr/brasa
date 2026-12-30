@@ -9,6 +9,7 @@ import path from "node:path";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const entry = `
 export * from "./src/game/rpg/index.ts";
+export { OBJETOS } from "./src/game/content/objetos.ts";
 export { CAMARAS } from "./src/game/content/descida.ts";
 export { readGameSave } from "./src/game/content/saveData.ts";
 `;
@@ -157,4 +158,30 @@ test("texto: sem travessao nem emoji no que o jogador le", () => {
   assert.deepEqual(ruim, []);
 });
 
+test("nomes devolvidos: um ponto a cada cinco, e o save guarda a conta", () => {
+  const f = new M.Ficha("luz");
+  const g = Array.from({ length: 10 }, () => f.lembrarComum());
+  assert.deepEqual(g.map(Number), [0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); assert.equal(f.pontos, 2);
+  const h = new M.Ficha("luz"); h.carregar(JSON.parse(JSON.stringify(f.toSave()))); assert.equal(h.devolvidos, 10);
+  h.carregar({ devolvidos: "x" }); assert.equal(h.devolvidos, 0);
+});
+test("vozes: todo tipo de morto fala, tem nomes e nada usa travessao", () => {
+  for (const k of Object.keys(M.BESTIARIO)) {
+    const v = M.VOZES[k];
+    assert.ok(v && v.rotina.length >= 2 && v.nota.length >= 1 && v.gente.length >= 2, k);
+  }
+  assert.ok(!/[\u2013\u2014]/.test(JSON.stringify(M.VOZES)));
+});
+test("objetos: toda sala tem objetos dentro dos limites, e o que se vasculha conta algo", () => {
+  for (const id of ["C1", "C2", "C3", "C4", "C5", "C6", "C7", ...M.MISSOES.map((m) => m.id)]) {
+    const l = M.OBJETOS[id];
+    assert.ok(l?.length >= 5, id);
+    for (const o of l) {
+      assert.ok(Math.abs(o.u) <= 0.8 && Math.abs(o.v) <= 0.8, id);
+      if (o.tipo === "vasculha") assert.ok(o.texto && o.forma, id);
+      if (o.tipo === "tomba") assert.ok(o.forma, id);
+    }
+  }
+  assert.ok(!/[\u2013\u2014]/.test(JSON.stringify(M.OBJETOS)));
+});
 console.log(`\n${passed} passaram`);

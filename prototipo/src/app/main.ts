@@ -71,6 +71,12 @@ import {
   playStairs,
   playGuardianVoice,
   CombatDirector,
+  ObjetosVivos,
+  OBJETOS,
+  Falas,
+  playObjeto,
+  VOZES,
+  type SalaId,
   CombatHud,
   Onboarding,
   DamageNumbers,
@@ -300,6 +306,7 @@ async function main(): Promise<void> {
       takeFragment: () => { if (currentRoom && !fragmentTaken) { const b = currentRoom.brazier; hero.teleport(new Vector3(b.x + 3, 1.5, b.z - 0.6)); } }, // DEV: encosta no relicário (colhe a estilha) fora do gatilho do alçapão
       clear: () => combat.clearEnemies(), // DEV: limpa a sala (libera o relicário)
       die: () => platform.events.emit("hero:died", {}), // DEV: derrota
+      objetos: () => objetos, // DEV
       ficha, // DEV: a ficha viva (nível, itens, missões)
       recalcular: () => recalcularHeroi(),
       xp: (n: number) => ganharXp(n),
@@ -365,6 +372,13 @@ async function main(): Promise<void> {
   let fragments = 0; // estilhas de Brasa recuperadas até agora
   let fragmentTaken = false; // estilha do andar atual já recuperada?
   const readShown = new Set<string>(); // inscrições/pergaminhos já lidos neste andar
+  let objetos: ObjetosVivos | null = null; // o que se quebra, acende, tomba e vasculha nesta sala
+  const falas = new Falas(document.body);
+  const NOME_SEC = 0.9; // segurar [R] junto de quem está de joelhos
+  let nomeando: { quem: Skeleton | null; t: number } = { quem: null, t: 0 };
+  let gestoTexto = "";
+  let lembrancaAte = 0;
+  let gestoSolto = true; // [R] precisa ser solto entre um gesto e outro
   let nearReadable: Room["readables"][number] | null = null;
   let bossChannelT = 0; // canalização da Brasa central DURANTE o confronto do Guardião
   const BOSS_CHANNEL_SEC = 1.1;
@@ -427,12 +441,13 @@ async function main(): Promise<void> {
     fagulhaEl.style.display = gameActive ? "" : "none";
   };
   // Cada morto desperto derrotado credita a Fagulha DELE (cinza quente; varia por tipo).
-  platform.events.on<{ reward: number; kind?: string; nomeado?: string; chefe?: boolean }>("enemy:died", ({ reward, kind, nomeado }) => {
+  platform.events.on<{ reward: number; kind?: string; nomeado?: string; chefe?: boolean; emPaz?: boolean }>("enemy:died", ({ reward, kind, nomeado, emPaz }) => {
     fagulhas += Math.round(reward * (1 + ficha.bonus().cinza));
     updateFagulhaHud();
     if (kind) ficha.contarMorto(kind);
     const nome = NOMEADOS.find((n) => n.id === nomeado);
-    ganharXp(reward * 5 + (nome ? 40 : 0));
+    ganharXp(reward * (emPaz ? 9 : 5) + (nome ? 40 : 0)); // devolver o nome ensina mais do que derrubar
+    if (emPaz && ficha.lembrarComum()) gameHud.toast(F("nomesPonto", { n: ficha.devolvidos }), 3600);
     if (!nome || !ficha.devolverNome(nome.id)) return;
     // Chamado pelo nome: ele lembra quem foi, descansa e deixa a peça que era dele.
     gameHud.say("voz", nome.cai, 7000, nome.nome);
@@ -603,6 +618,11 @@ async function main(): Promise<void> {
     currentRoom?.dispose();
     corpoLembrado?.dispose();
     corpoLembrado = null;
+    objetos?.dispose();
+    objetos = null;
+    falas.limpar();
+    nomeando = { quem: null, t: 0 };
+    combat.setCenario(null);
     currentBoss = null;
     formacao = null;
     lateral = null;
@@ -620,10 +640,81 @@ async function main(): Promise<void> {
     camera.snap(room.spawn); // cola a câmera atrás do herói na nova sala (sem varrer o cenário)
     hero.combat.refillSpark(); // entra com a fagulha cheia
     combat.setEnemyBounds(room.enemyBounds); // inimigos não recuam para trás do altar/paredes
+    if (!def.antessala) {
+      const b = room.enemyBounds;
+      const salaId = (def.lateral?.id ?? `C${def.index + 1}`) as SalaId;
+      objetos = new ObjetosVivos(scene, OBJETOS[salaId], b.maxX + 1.5, -b.minZ + 1.5, b, [
+        { x: room.spawn.x, z: room.spawn.z, r: 2.6 }, { x: room.exit.x, z: room.exit.z, r: room.exit.radius + 0.4 }, { x: room.brazier.x, z: room.brazier.z, r: 3 },
+        ...room.readables.map((r) => ({ x: r.x, z: r.z, r: 0.7 })),
+      ], {
+        combate: combat,
+        som: playObjeto,
+        achou: (o, i) => {
+          if (o.texto) gameHud.say("inscricao", o.texto, 6500);
+          if (marcarLido(`o:${salaId}:${i}`)) ganharXp(10);
+          if (!o.cinza) return;
+          fagulhas += o.cinza;
+          updateFagulhaHud();
+          gameHud.toast(F("achouCinza", { n: o.cinza }), 1800);
+        },
+      });
+      combat.setCenario(objetos, objetos.obstaculos);
+    }
     combat.setStrikeProps(room.strikeProps); // vasos quebráveis / cadeiras chutáveis desta sala
     commit.id = null;
     commit.t = 0;
     return room;
+  };
+
+  // --- Objetos vivos e gente que ainda trabalha -----------------------------------------------------------------
+
+  /** Liga as falas de um morto: o que murmura, o que grita ao notar, queimar, cair de joelhos. */
+  const darVoz = (e: Skeleton): void => {
+    const v = VOZES[e.kind];
+    let n = Math.floor(Math.random() * 7);
+    const pos = (): { x: number; y: number; z: number } | null => (e.health.alive ? { x: e.torsoPos.x, y: e.torsoPos.y + 1.5, z: e.torsoPos.z } : null);
+    e.aoSentir = (q) => {
+      if (q === "rotina") return falas.dizer(e, v.rotina[n++ % v.rotina.length]!, pos, 3.4);
+      if (q === "nota") return falas.dizer(e, v.nota[n++ % v.nota.length]!, pos, 1.8);
+      if (q === "fogo") return falas.dizer(e, v.fogo, pos, 1.5);
+      if (q === "joelho") return falas.dizer(e, v.joelho, pos, 6);
+      falas.dizer(e, v.nota[0]!, pos, 1.4);
+    };
+  };
+  /** O gesto disponível agora numa câmara: o nome de quem está de joelhos vem antes de qualquer objeto. */
+  const updateGestos = (dt: number): void => {
+    gestoTexto = "";
+    if (route.inAntessala || !currentRoom || descending || defeated || modalOpen) return;
+    const pressionado = input.isHeld("interact");
+    if (!pressionado) gestoSolto = true;
+    const quem = combat.ajoelhadoPerto();
+    if (quem) {
+      gestoTexto = F("gestoNome", { k: keyText("interact") });
+      if (!pressionado || !gestoSolto) { nomeando = { quem: null, t: 0 }; return; }
+      if (nomeando.quem !== quem) nomeando = { quem, t: 0 };
+      quem.ouvir();
+      nomeando.t += dt / NOME_SEC;
+      if (nomeando.t < 1) return;
+      nomeando = { quem: null, t: 0 };
+      gestoSolto = false;
+      const g = VOZES[quem.kind].gente;
+      const [nome, lembranca] = g[(ficha.devolvidos + floorIndex) % g.length]!;
+      const p = quem.torsoPos.clone();
+      falas.dizer("nome", nome, () => ({ x: p.x, y: p.y + 1.1, z: p.z }), 3.2, "nome");
+      gameHud.say("voz", lembranca, 5200, nome);
+      lembrancaAte = performance.now() + 4200; // quem acorda depois espera a lembrança acabar
+      combat.devolverNome(quem);
+      return;
+    }
+    nomeando = { quem: null, t: 0 };
+    const o = objetos?.perto(hero.position.x, hero.position.z);
+    if (!o) return;
+    const k = keyText("interact");
+    const nome = o.forma ? T[`obj_${o.forma}` as keyof typeof T] : "";
+    gestoTexto = o.gesto === "acender" ? F("gestoAcender", { k }) : o.gesto === "tocar" ? F("gestoTocar", { k }) : F(o.gesto === "derrubar" ? "gestoDerrubar" : "gestoVasculhar", { k, o: nome });
+    if (!pressionado || !gestoSolto) return;
+    gestoSolto = false;
+    o.agir();
   };
 
   // --- RPG: quem acorda, quando e onde -------------------------------------------------------------------------
@@ -668,9 +759,15 @@ async function main(): Promise<void> {
       const eNome = n && nomeadoPendente?.grupo === g.id && nomeadoPendente.kind === kind;
       if (eNome) nomeadoPendente = null;
       const nomeado = eNome ? { id: n.id, nome: n.nome, titulo: n.titulo, vida: n.vida, dano: n.dano, escala: n.escala } : undefined;
-      if (eNome && !descending) window.setTimeout(() => gameHud.say("voz", n.acorda, 5200, n.nome), 500);
+      if (eNome && !descending) window.setTimeout(() => { if (combat.nomeadoVivo?.nome === n.nome) gameHud.say("voz", n.acorda, 5200, n.nome); }, Math.max(500, lembrancaAte - performance.now()));
       else if (eNome) window.setTimeout(() => { if (combat.nomeadoVivo?.nome === n.nome) gameHud.say("voz", n.acorda, 5200, n.nome); }, 5600);
-      return combat.addSkeleton(new Vector3(x, 0, z), { kind, respawns: false, andar, nomeado });
+      // Quem já estava de pé está no meio do trabalho de vida: anda entre dois pontos até notar alguém.
+      const passeio = g.quando.tipo === "entrar"
+        ? [new Vector3(x, 0, z), ...[2.6, -2.2].map((d, i) => { const r = sorte() * Math.PI * 2; return new Vector3(Math.max(b.minX + 0.6, Math.min(b.maxX - 0.6, x + Math.cos(r + i * 2) * (Math.abs(d) + 1))), 0, Math.max(b.minZ + 0.6, Math.min(b.maxZ - 0.6, z + Math.sin(r + i * 2) * d))); })]
+        : undefined;
+      const corpo = combat.addSkeleton(new Vector3(x, 0, z), { kind, respawns: false, andar, nomeado, rotina: passeio });
+      darVoz(corpo);
+      return corpo;
     });
     grupos.set(g.id, corpos);
   };
@@ -1256,7 +1353,8 @@ async function main(): Promise<void> {
       if (readShown.has(rd.text)) continue;
       if (Math.hypot(hero.position.x - rd.x, hero.position.z - rd.z) <= 2.3) { nearReadable = rd; break; }
     }
-    if (nearReadable && input.isHeld("interact")) {
+    if (nearReadable && !gestoTexto && gestoSolto && input.isHeld("interact")) {
+      gestoSolto = false;
       gameHud.say("inscricao", nearReadable.text, 6500);
       readShown.add(nearReadable.text);
       if (marcarLido(`l:${lateral?.id ?? floorIndex}:${currentRoom.readables.indexOf(nearReadable)}`)) ganharXp(15);
@@ -1515,9 +1613,11 @@ async function main(): Promise<void> {
     tryPotions();
     if (!gameActive) return; // a ficha acabou de abrir
     updateFormacao(dt);
+    updateGestos(dt);
     updateAntessala(dt); // antes do herói ler o input: [E] perto do armário abre o armário, não dispara o golpe de fogo
     // O diretor avança hit stop + alvos e devolve o dt de combate (0 no freeze) do herói.
     const combatDt = combat.update(dt * devTimeScale);
+    objetos?.update(combatDt);
     hero.update(combatDt, input, camera);
     drinkFx.update(dt, hero.position);
     if (hero.combat.buffActive !== potFx.furia) { potFx.furia = hero.combat.buffActive; updatePotionHud(); }
@@ -1946,7 +2046,7 @@ async function main(): Promise<void> {
     }
     if (gameActive) {
       // Trilha por estado: combate (inimigos vivos) -> quente (Brasa acesa) -> frio (explorando).
-      setMusicState(combat.enemiesAlive > 0 ? "combate" : (route.inAntessala ? route.braseiros[floorIndex]!.aceso : passageOpen) ? "quente" : "frio");
+      setMusicState(combat.emLuta && combat.enemiesAlive > 0 ? "combate" : (route.inAntessala ? route.braseiros[floorIndex]!.aceso : passageOpen) ? "quente" : "frio");
     }
     if (gameActive) {
       combatHud.update(hero.combat.healthFraction, hero.combat.staminaFraction, hero.combat.sparkCharges, hero.combat.sparkChargeMax, dt / 1000);
@@ -1959,6 +2059,16 @@ async function main(): Promise<void> {
     if (gameActive) {
       updateIgnite(dt / 1000); // recuperar estilha / abrir passagem
       tryDescend(); // o alçapão da câmara (a porta de pedra da antessala é de `updateAntessala`)
+    }
+    {
+      const cam = scene.activeCamera;
+      const k = engine.getHardwareScalingLevel();
+      falas.update(dt / 1000, (x, y, z) => {
+        if (!gameActive || descending || !cam) return null;
+        reticleWorld.set(x, y, z);
+        const v = Vector3.Project(reticleWorld, Matrix.IdentityReadOnly, scene.getTransformMatrix(), cam.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight()));
+        return v.z > 0 && v.z < 1 ? { x: v.x * k, y: v.y * k } : null;
+      });
     }
     if (exitMarkers.active) {
       const cam = scene.activeCamera;
@@ -1982,7 +2092,9 @@ async function main(): Promise<void> {
     }
     if (gameActive) {
       updateReadables(); // ler inscrições/pergaminhos ([R] perto)
-      if (nearReadable) { promptEl.textContent = T.promptLer; promptEl.style.opacity = "1"; }
+      if (gestoTexto) { promptEl.textContent = gestoTexto; promptEl.style.opacity = "1"; }
+      else if (nearReadable) { promptEl.textContent = T.promptLer; promptEl.style.opacity = "1"; }
+      if (nomeando.t > 0) { channelBar.style.opacity = "1"; channelFill.style.width = `${Math.round(nomeando.t * 100)}%`; }
       promptEl.classList.toggle("ob-pulse", !!nearReadable && onboarding.pending("read"));
     }
     if (acc > 250) {

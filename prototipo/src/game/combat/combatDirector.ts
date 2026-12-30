@@ -4,7 +4,7 @@ import { HitStop, Tweens, Easings, createLightPool, type EventBus, type ThirdPer
 import { buildCapturedWeapon } from "../actors/weapons";
 import type { Acendedora } from "../actors/acendedora";
 import { TrainingDummy } from "../actors/trainingDummy";
-import { Skeleton, type SkeletonOpts, type ShotSpec, type EnemyBounds } from "../actors/enemies/skeleton";
+import { Skeleton, type SkeletonOpts, type ShotSpec, type EnemyBounds, type Obstaculo } from "../actors/enemies/skeleton";
 import { Guardiao } from "../actors/enemies/guardiao";
 import { ABSORB, BURN } from "./tuning";
 import type { CombatTarget } from "./combatTarget";
@@ -28,6 +28,14 @@ const HIT_RADIUS = 0.7; // raio da hitbox à frente do herói (alcance generoso,
 
 /** Armas que o herói pode capturar de mortos (cada familia larga a sua). */
 export type WeaponKind = "clava" | "cajado" | "espada";
+
+/** Objetos vivos da sala (scenes/crypt/objetos.ts): o diretor lhes conta cada golpe, fogo e projétil. */
+export interface CenarioReativo {
+  golpe(ponto: Vector3, alcance: number, dir: Vector3, pesado: boolean): boolean;
+  fogo(origem: Vector3, frente: Vector3, alcance: number, arcoCos: number): void;
+  projetil(pos: Vector3): boolean;
+}
+export interface FeridaDeArea { fogo?: boolean; empurrao?: number; cambaleio?: number; heroi?: number }
 
 export class CombatDirector {
   // Cauda do hit stop: após o congelamento o tempo volta de 30% a 100% em 80 ms (sem tranco na retomada).
@@ -62,6 +70,10 @@ export class CombatDirector {
   // Props interativos do andar (vasos quebram, cadeiras tombam ao golpe). Setados por sala.
   private strikeProps: { pos: Vector3; r: number; kind: "break" | "kick"; strike: () => void }[] = [];
 
+  private cenario: CenarioReativo | null = null;
+  private obstaculos: readonly Obstaculo[] = [];
+  private golpeNoCenario = false; // um toque no cenário por giro
+
   constructor(
     private readonly scene: Scene,
     private readonly camera: ThirdPersonCamera,
@@ -95,6 +107,7 @@ export class CombatDirector {
   addSkeleton(spawn: Vector3, opts?: SkeletonOpts): Skeleton {
     const d = new Skeleton(this.scene, spawn, opts);
     if (this.enemyBounds) d.setBounds(this.enemyBounds);
+    d.setObstaculos(this.obstaculos);
     this.enemies.push(d);
     return d;
   }
@@ -102,6 +115,79 @@ export class CombatDirector {
   /** Props interativos do andar (vasos/cadeiras): substituidos a cada sala montada. */
   setStrikeProps(list: { pos: Vector3; r: number; kind: "break" | "kick"; strike: () => void }[]): void {
     this.strikeProps = list;
+  }
+
+  setCenario(c: CenarioReativo | null, obstaculos: readonly Obstaculo[] = []): void {
+    this.cenario = c;
+    this.obstaculos = obstaculos;
+    for (const e of this.enemies) e.setObstaculos(obstaculos);
+  }
+  /** Mortos ainda de pé (falas, luz dos candeeiros, o nome a devolver). */
+  get mortos(): readonly Skeleton[] {
+    return this.enemies;
+  }
+  /** Alguém já notou a heroína? (sem isso a trilha continua baixa) */
+  get emLuta(): boolean {
+    return this.bossActive || this.enemies.some((e) => e.health.alive && !e.distraido);
+  }
+  /** O morto de joelhos mais perto, ao alcance da mão. */
+  ajoelhadoPerto(alcance = 2.6): Skeleton | null {
+    const h = this.hero.position;
+    let melhor: Skeleton | null = null, bd = alcance;
+    for (const e of this.enemies) {
+      if (!e.ajoelhado) continue;
+      const d = Math.hypot(e.torsoPos.x - h.x, e.torsoPos.z - h.z);
+      if (d < bd) { bd = d; melhor = e; }
+    }
+    return melhor;
+  }
+  /** Devolve o nome a um morto de joelhos: ele descansa, sem golpe. */
+  devolverNome(e: Skeleton): void {
+    this.fx.burst(e.torsoPos, 26);
+    e.descansar();
+    this.hero.combat.heal(this.hero.combat.maxHealth * 0.08);
+    healChime();
+  }
+  /** Fere todos os inimigos num círculo (barril, fogo no chão). Devolve quantos atingiu. */
+  ferirArea(x: number, z: number, raio: number, dano: number, f: FeridaDeArea = {}): number {
+    return this.ferirSe((cx, cz, r) => Math.hypot(cx - x, cz - z) <= raio + r, x, z, dano, f);
+  }
+  /** Fere quem está na faixa de chão onde algo tombou. */
+  ferirFaixa(x: number, z: number, dx: number, dz: number, comp: number, larg: number, dano: number, f: FeridaDeArea = {}): number {
+    return this.ferirSe((cx, cz, r) => {
+      const a = (cx - x) * dx + (cz - z) * dz, b = Math.abs(-(cx - x) * dz + (cz - z) * dx);
+      return a > -r && a < comp + r && b < larg / 2 + r;
+    }, x, z, dano, f);
+  }
+  private ferirSe(dentro: (x: number, z: number, r: number) => boolean, x: number, z: number, dano: number, f: FeridaDeArea): number {
+    let n = 0;
+    for (const t of this.targets) {
+      if (!t.health.alive) continue;
+      const hb = t.hurtbox;
+      if (!dentro(hb.center.x, hb.center.z, hb.radius * 0.6)) continue;
+      const dir = new Vector3(hb.center.x - x, 0, hb.center.z - z);
+      if (dir.lengthSquared() < 1e-4) dir.set(0, 0, 1);
+      dir.normalize();
+      this.hitTracked(t, f.fogo ? "burn" : "hit", dano * (f.fogo ? this.hero.combat.fogoMul : 1), dir, f.empurrao ?? 0, true, 0, false, dano > 25);
+      if (f.fogo && t.health.alive) this.applyBurn(t);
+      if (f.cambaleio && t.health.alive) (t as { stagger?: (s: number) => void }).stagger?.(f.cambaleio);
+      n++;
+    }
+    if (f.heroi && dentro(this.hero.position.x, this.hero.position.z, 0.3)) this.onEnemyStrike(f.heroi, true);
+    return n;
+  }
+  /** Retorno de impacto para o cenário: faísca, tremor e baque. */
+  impacto(p: Vector3, faiscas: number, tremor: number, pesado = true): void {
+    this.fx.burst(p, faiscas);
+    this.camera.shake(tremor);
+    hitThunk(pesado);
+  }
+  /** Ruído: alerta quem está distraído por perto. */
+  ruido(p: Vector3, raio: number): void {
+    for (const e of this.enemies) if (e.distraido && Vector3.Distance(e.torsoPos, p) <= raio) e.alertar();
+  }
+  soltarEssencia(p: Vector3): void {
+    this.spawnEssenceAt(p);
   }
 
   /** Despertar: segura a IA dos inimigos por `seconds` ao entrar na câmara (encenação). */
@@ -507,6 +593,7 @@ export class CombatDirector {
       p.pos.addInPlace(p.vel.scale(dt));
       p.mesh.position.copyFrom(p.pos);
       p.life -= dt;
+      if (this.cenario?.projetil(p.pos)) p.life = 0;
 
       if (p.friendly) {
         // Bola devolvida: fere o primeiro inimigo que tocar.
@@ -607,6 +694,7 @@ export class CombatDirector {
     this.hitStop.update(realDt);
     const combatDt = this.hitStop.scale(realDt);
 
+    if (!this.hero.combat.swingActive) this.golpeNoCenario = false;
     this.detectHeroHits();
     this.detectEmber();
     // Golpe que ERRA: o giro do ativo sem acerto ganha um whoosh (o que acerta já tem o baque).
@@ -649,10 +737,12 @@ export class CombatDirector {
       if (!e.health.alive && !this.dead.has(e)) {
         this.dead.add(e);
         this.hero.combat.gainSparkCharge(1); // matar repõe 1 carga de Fagulha
-        this.events.emit("enemy:died", { reward: e.reward, kind: e.kind, nomeado: e.nomeado?.id ?? "" });
+        this.events.emit("enemy:died", { reward: e.reward, kind: e.kind, nomeado: e.nomeado?.id ?? "", emPaz: e.emPaz });
+        // Quem viu cair um companheiro percebe que há alguém ali.
+        if (!e.emPaz) this.ruido(e.torsoPos, 7);
         this.maybeDropEssence(e);
         const wd = e.weaponDrop;
-        if (wd) this.spawnDrop(wd, e.torsoPos);
+        if (wd && !e.emPaz) this.spawnDrop(wd, e.torsoPos);
       }
     }
     this.updateEssences(combatDt, heroPos);
@@ -706,6 +796,12 @@ export class CombatDirector {
         hitThunk(true); // baque da cadeira tombando
         this.strikeProps.splice(i, 1); // tombou: nao reage mais
       }
+    }
+    if (this.cenario && !this.golpeNoCenario) {
+      this.tmpDir.copyFrom(point).subtractInPlace(this.hero.position);
+      this.tmpDir.y = 0;
+      if (this.tmpDir.lengthSquared() > 1e-4) this.tmpDir.normalize();
+      this.golpeNoCenario = this.cenario.golpe(point, reach, this.tmpDir.clone(), hc.strikeTuning.hitStopFrames >= 8);
     }
     for (const target of this.targets) {
       if (!target.health.alive) continue;
@@ -781,6 +877,7 @@ export class CombatDirector {
         died: !target.health.alive,
         point: { x: point.x, y: point.y, z: point.z },
       });
+      this.ruido(this.hero.position, 5);
       hc.markHit(); // um acerto por golpe
       // CLAVA capturada: o smash do pesado atinge TAMBÉM os inimigos próximos do impacto.
       if (clavaHeavy && this.heroWeapon) {
@@ -831,6 +928,7 @@ export class CombatDirector {
     if (fwd.lengthSquared() < 1e-4) fwd.set(0, 0, 1);
     fwd.normalize();
     const t = hc.emberTuning;
+    this.cenario?.fogo(origin, fwd, t.range, t.arcCos);
     for (const target of this.targets) {
       if (!target.health.alive) continue;
       const hb = target.hurtbox;

@@ -3,7 +3,7 @@ import "./ds/rpg.css";
 import { F, T, type StringKey } from "./strings";
 import { uiClick, uiHover } from "./uiSound";
 import {
-  ATRIBUTOS, ATRIBUTO_MAX, BESTIARIO, BONUS_ORDEM, ITENS, LINHAS, LUGARES, MISSOES, NIVEL_MAX, NOMEADOS, NOME_DA_PRIMEIRA, PISTAS_PARA_O_NOME, REVELA,
+  ATRIBUTOS, ATRIBUTO_MAX, BESTIARIO, BONUS_ORDEM, ITENS, LINHAS, LUGARES, MISSOES, NIVEL_MAX, NOMEADOS, NOME_DA_PRIMEIRA, PISTAS_PARA_O_NOME, REVELA, NOMES_POR_PONTO,
   item, talentosDa, type Bonus, type Ficha,
 } from "../rpg";
 import type { SkeletonKind } from "../actors/enemies/skeleton";
@@ -216,6 +216,7 @@ export function abrirFicha(h: FichaHooks, aba?: AbaFicha): Promise<void> {
       el(
         "div",
         { class: "ficha__best" },
+        el("p", { class: "ficha__nota ficha__devolvidos", text: F("fichaDevolvidos", { n: f.devolvidos, t: NOMES_POR_PONTO }) }),
         ...(Object.keys(BESTIARIO) as SkeletonKind[]).map((k) => {
           const n = f.mortos.get(k) ?? 0;
           const v = BESTIARIO[k];

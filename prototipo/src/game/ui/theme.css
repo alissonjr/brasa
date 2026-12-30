@@ -937,8 +937,8 @@ html.reduce-motion .hud-pot.on { animation: none; }
   transition: opacity var(--dur-base) var(--ease-out);
 }
 .hud-callout { bottom: 84px; }
-.hud-callout--gold { bottom: 134px; border-color: var(--gold-500); }
-.hud-callout--danger { bottom: 104px; z-index: 36; border-color: var(--blood-600); background: rgba(30, 10, 8, 0.88); color: var(--ember-200); }
+.hud-callout--gold { bottom: 176px; border-color: var(--gold-500); }
+.hud-callout--danger { bottom: 130px; z-index: 36; border-color: var(--blood-600); background: rgba(30, 10, 8, 0.88); color: var(--ember-200); }
 .hud-callout .ds-kbd { margin-right: var(--sp-1); }
 .hud-weapon { left: auto; right: 16px; top: 136px; bottom: auto; transform: none; opacity: 1; border-radius: 2px; color: var(--gold-200); }
 

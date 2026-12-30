@@ -133,3 +133,9 @@
 }
 html.high-contrast .dlg-fundo { background: rgba(0, 0, 0, 0.92); }
 html.high-contrast .tal, html.high-contrast .peca--vista { background: #000; border-color: var(--gold-300); }
+
+/* Falas sobre a cabeça dos mortos: texto solto na cena, sem balão. */
+.fala { position: fixed; left: 0; top: 0; z-index: 30; max-width: 220px; pointer-events: none; text-align: center; font: italic 400 15px/1.25 var(--font-text); color: #c3d2da; text-shadow: 0 0 4px #0b0908, 0 1px 2px #0b0908, 0 0 10px #0b0908; }
+.fala--nome { font-style: normal; font-weight: 600; font-size: 18px; color: #ffc98a; }
+html.ui-open .fala { visibility: hidden !important; }
+.ficha__devolvidos { grid-column: 1 / -1; }
