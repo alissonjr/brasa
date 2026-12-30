@@ -99,7 +99,7 @@ export function abrirFicha(h: FichaHooks, aba?: AbaFicha): Promise<void> {
             "dl",
             { class: "ficha__soma" },
             ...[[T.bonus_vida, `${Math.ceil(v.atual)} / ${Math.round(v.max)}`], [T.bonus_folego, String(Math.round(v.folego))],
-              ...BONUS_ORDEM.filter((d) => d.k !== "vida" && d.k !== "folego").map((d) => [T[`bonus_${d.k}` as StringKey], b[d.k] ? valor(d.k, b[d.k]) : "0"])].flatMap(([k, x]) => [
+              ...BONUS_ORDEM.filter((d) => d.k !== "vida" && d.k !== "folego").map((d) => [T[`bonus_${d.k}` as StringKey].replace(/^(m|s) (de|of) (.*)$/, "$3 ($1)"), b[d.k] ? valor(d.k, b[d.k]) : "0"])].flatMap(([k, x]) => [
               el("dt", { text: k! }), el("dd", { text: x!, class: x === "0" ? "zero" : "" }),
             ])
           )

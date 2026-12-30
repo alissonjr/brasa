@@ -666,7 +666,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
       const vc: number[] = [];
       for (let i = 1; i < vp.length; i += 3) {
         const h = Math.max(0, Math.min(1, (vp[i]! + 0.35) / 0.79));
-        vc.push(1, 0.86 - 0.62 * h, 0.42 * (1 - h) * (1 - h) + 0.04, 1);
+        vc.push(1, 0.72 - 0.56 * h, 0.2 * (1 - h) * (1 - h) + 0.02, 1);
       }
       base.setVerticesData("color", vc);
       base.material = mat;
@@ -969,11 +969,12 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     .slice(0, 2); // mais ao sul (entrada)
   const TORCH_Y = ALTA ? 0.45 : 2.4; // no muro baixo, o suporte fica rente ao topo
   for (const t of torchesV) {
-    const ix = Math.abs(t.x) >= HALFX - 0.6 ? -Math.sign(t.x) * 0.25 : 0;
-    const iz = Math.abs(t.z) >= HALFZ - 0.6 ? -Math.sign(t.z) * 0.25 : 0;
+    // A cesta da tocha (medida no glb) fica a 0,72 m da parede e 0,62 m acima do suporte: a chama mora nela.
+    const ix = Math.abs(t.x) >= HALFX - 0.6 ? -Math.sign(t.x) * 0.74 : 0;
+    const iz = Math.abs(t.z) >= HALFZ - 0.6 ? -Math.sign(t.z) * 0.74 : 0;
     const realLight = litTorches.includes(t);
     batch("torch_wall", { x: t.x, z: t.z, y: TORCH_Y, rotY: t.rotY });
-    const fl = makeFlame(new Vector3(t.x + ix, TORCH_Y + 0.35, t.z + iz), 0.7, realLight ? (ALTA ? 1.5 : 0.6) : 0, realLight);
+    const fl = makeFlame(new Vector3(t.x + ix, TORCH_Y + 0.98, t.z + iz), 1.15, realLight ? (ALTA ? 1.5 : 0.6) : 0, realLight);
     if (ALTA) {
       // Poça quente no chão, no lado de dentro da parede (as tochas apagadas ganham halo fraco).
       const inX = Math.abs(t.x) >= HALFX - 0.6 ? -Math.sign(t.x) * 2.2 : 0;

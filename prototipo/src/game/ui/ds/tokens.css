@@ -55,7 +55,7 @@
   --surface-card: rgba(12, 10, 8, 0.42);
   --surface-card-hot: linear-gradient(90deg, rgba(194, 71, 12, 0.34), rgba(194, 71, 12, 0.08));
 
-  --grao: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035 .09' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .8  0 0 0 0 .72  0 0 0 0 .62  .55 0 0 0 -.2'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='.34'/%3E%3C/svg%3E");
+  --grao: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.05 .07' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .8  0 0 0 0 .72  0 0 0 0 .62  .55 0 0 0 -.2'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='.13'/%3E%3C/svg%3E");
   /* Laje lascada: cantos cortados, um diferente do outro. */
   --laje: polygon(0 9px, 7px 0, 38% 0, 38.6% 2px, 61% 2px, 61.5% 0, calc(100% - 14px) 0, 100% 6px, 100% calc(100% - 11px), calc(100% - 9px) 100%, 24% 100%, 23.4% calc(100% - 2px), 5px 100%, 0 calc(100% - 6px));
 

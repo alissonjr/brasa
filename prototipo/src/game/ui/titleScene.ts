@@ -131,7 +131,7 @@ export class TitleScene {
     // Preenchimento quente no tronco: a heroína É iluminada pelo fogo (não silhueta).
     const fill = new PointLight("titleFill", new Vector3(0.0, 1.25, 1.1), scene);
     fill.diffuse = new Color3(1.0, 0.72, 0.46);
-    fill.intensity = 9.0;
+    fill.intensity = 5.0;
     fill.range = 7;
 
     const ember = MeshBuilder.CreateSphere("brasaMesh", { diameter: 0.14, segments: 12 }, scene);
