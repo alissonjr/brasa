@@ -4,7 +4,7 @@ import { CellMaterial } from "@babylonjs/materials/cell";
 import { createLightPool, getContactShadows, type ContactShadowHandle } from "@engine";
 import type { CenarioReativo, CombatDirector } from "../../combat/combatDirector";
 import type { EnemyBounds, Obstaculo } from "../../actors/enemies/skeleton";
-import type { FormaTomba, FormaVasculha, ObjetoDef } from "../../content/objetos";
+import type { FormaFixa, FormaTomba, FormaVasculha, ObjetoDef } from "../../content/objetos";
 
 /**
  * CAMADA JOGO (Brasa). OBJETOS VIVOS: o que responde à heroína numa sala. Independe da montagem da sala
@@ -16,6 +16,7 @@ import type { FormaTomba, FormaVasculha, ObjetoDef } from "../../content/objetos
  *  - tomba: estante, lápide, coluna, lenha ou varal. Golpe ou [R] derruba para longe da heroína.
  *  - vasculha: baú, cesto, trouxa, gaveteiro, pote. [R] abre, conta algo e dá cinza ou cura.
  *  - sino: golpe ou [R] toca. Quem está distraído vai ver o que foi.
+ *  - fixo: peça que a cena já montou. O braseiro cospe brasas, o caldeirão serve ou derrama, a cama guarda algo.
  */
 export interface ObjetosHooks {
   combate: CombatDirector;
@@ -23,9 +24,12 @@ export interface ObjetosHooks {
   achou(o: ObjetoDef, i: number): void;
   som(qual: "madeira" | "pedra" | "fogo" | "explode" | "sino" | "abre" | "acende"): void;
 }
-export type Gesto = "acender" | "derrubar" | "vasculhar" | "tocar";
+export type Gesto = "acender" | "derrubar" | "vasculhar" | "tocar" | "aticar" | "servir" | "olhar";
 
 const ACOES: Partial<Record<ObjetoDef["tipo"], Gesto>> = { candeeiro: "acender", tomba: "derrubar", vasculha: "vasculhar", sino: "tocar" };
+const ACOES_FIXO: Record<FormaFixa, Gesto> = { braseiro: "aticar", caldeirao: "servir", cama: "olhar" };
+const gestoDe = (d: ObjetoDef): Gesto | undefined => (d.tipo === "fixo" ? ACOES_FIXO[d.forma as FormaFixa] : ACOES[d.tipo]);
+const BRASEIRO_ESPERA = 14; // segundos até o braseiro juntar brasa de novo
 const LUZ_RAIO = 4.6;
 const BASE = 0.4; // mesma conta do kit chapado de cryptRoom: a cor vai no vértice, dividida pela base
 
@@ -147,10 +151,12 @@ export class ObjetosVivos implements CenarioReativo {
   private readonly matChama: StandardMaterial;
   private readonly matOleo: StandardMaterial;
   private readonly matClarao: StandardMaterial;
+  private readonly matVapor: StandardMaterial;
+  private readonly matCaldo: StandardMaterial;
   private tempo = 0;
   private readonly explosoes: { v: Vivo; t: number }[] = [];
 
-  constructor(private readonly scene: Scene, defs: ObjetoDef[], halfX: number, halfZ: number, private readonly limites: EnemyBounds, evitar: { x: number; z: number; r: number }[], private readonly h: ObjetosHooks) {
+  constructor(private readonly scene: Scene, defs: ObjetoDef[], halfX: number, halfZ: number, private readonly limites: EnemyBounds, evitar: { x: number; z: number; r: number }[], private readonly centro: { x: number; z: number }, private readonly h: ObjetosHooks) {
     this.raiz = new TransformNode("objetos_vivos", scene);
     this.solidosSala = lerColisores(scene, halfX);
     this.matChama = this.emissivo("obj_chama", "#ffc070", 1);
@@ -161,12 +167,25 @@ export class ObjetosVivos implements CenarioReativo {
     this.matOleo.specularPower = 40;
     this.matOleo.alpha = 0.82;
     this.matOleo.zOffset = -2;
+    this.matCaldo = this.matOleo.clone("obj_caldo");
+    this.matCaldo.diffuseColor = Color3.FromHexString("#54402a");
+    this.matVapor = this.emissivo("obj_vapor", "#8f8a86", 0.13);
     defs.forEach((d, i) => {
       const [mx, mz] = pegada(d);
+      if (d.tipo === "fixo") return this.ancorar(d, i, mx, mz);
       const p = this.chaoLivre(d.u * halfX, d.v * halfZ, mx, mz, evitar);
       if (p) this.criar(d, i, p.x, p.z, mx, mz);
     });
     this.refazerObstaculos();
+  }
+
+  /** Dá resposta a uma peça da cena: sem malha, sem colisor e sem sombra próprios. */
+  private ancorar(def: ObjetoDef, i: number, mx: number, mz: number): void {
+    const [x, z] = def.forma === "cama" ? [def.u, def.v] : [this.centro.x, this.centro.z];
+    const no = new TransformNode("obj_fixo", this.scene);
+    no.parent = this.raiz;
+    no.position.set(x, 0, z);
+    this.itens.push({ def, i, no, x, z, mx, mz, estado: "inteiro", corpo: null, caixa: null, sombra: null, vx: 0, vz: 0, t: 0, forte: false });
   }
 
   private emissivo(nome: string, cor: string, alfa: number): StandardMaterial {
@@ -266,18 +285,21 @@ export class ObjetosVivos implements CenarioReativo {
   perto(x: number, z: number): { gesto: Gesto; forma: string; agir: () => void } | null {
     let melhor: Vivo | null = null, bd = 1.5;
     for (const v of this.itens) {
-      if (v.estado !== "inteiro" || !ACOES[v.def.tipo]) continue;
+      if (v.estado !== "inteiro" || !gestoDe(v.def)) continue;
+      // Sem mortos de pé, o [R] junto ao estrado é da estilha; e o braseiro precisa juntar brasa.
+      if (v.def.tipo === "fixo" && v.def.forma !== "cama" && (v.t > 0 || !this.h.combate.mortos.some((m) => m.health.alive))) continue;
       const d = Math.hypot(Math.max(0, Math.abs(x - v.x) - v.mx), Math.max(0, Math.abs(z - v.z) - v.mz));
       if (d < bd) { bd = d; melhor = v; }
     }
     if (!melhor) return null;
     const v = melhor;
     return {
-      gesto: ACOES[v.def.tipo]!, forma: v.def.forma ?? "",
+      gesto: gestoDe(v.def)!, forma: v.def.forma ?? "",
       agir: () => {
         if (v.def.tipo === "candeeiro") this.acender(v);
         else if (v.def.tipo === "vasculha") this.abrir(v);
         else if (v.def.tipo === "sino") this.tocar(v);
+        else if (v.def.tipo === "fixo") this.usarFixo(v, x, z);
         else this.derrubar(v, v.x - x, v.z - z);
       },
     };
@@ -289,6 +311,13 @@ export class ObjetosVivos implements CenarioReativo {
       if (v.estado === "caindo" || v.estado === "feito") continue;
       const d = Math.hypot(Math.max(0, Math.abs(p.x - v.x) - v.mx), Math.max(0, Math.abs(p.z - v.z) - v.mz));
       if (d > alcance * 0.8) continue;
+      if (v.def.tipo === "fixo") {
+        if (v.def.forma === "cama" || v.t > 0) continue;
+        if (v.def.forma === "braseiro") this.cuspirBrasas(v);
+        else this.derramar(v);
+        tocou = true;
+        continue;
+      }
       const alto = new Vector3(v.x, 0.8, v.z);
       if (v.def.tipo === "barril") pesado ? this.explodir(v) : this.furar(v);
       else if (v.def.tipo === "caixote") this.deslizar(v, dir, pesado);
@@ -339,6 +368,65 @@ export class ObjetosVivos implements CenarioReativo {
     v.poca = luz;
     this.h.som("acende");
     this.h.combate.impacto(new Vector3(v.x, 1.3, v.z), 18, 0, false);
+  }
+
+  private usarFixo(v: Vivo, x: number, z: number): void {
+    if (v.def.forma === "braseiro") return this.cuspirBrasas(v);
+    v.estado = v.def.forma === "caldeirao" ? "furado" : "feito"; // já serviu; ainda dá para derramar o resto
+    if (v.def.forma === "cama") {
+      // O que estava escondido fica à vista, sobre a manta.
+      const p = montar(this.scene, "achado_cama", [cx(M.papel, 0, 0, 0, 0.34, 0.02, 0.26, 0, 0.4), cx(M.verm, 0.03, 0.015, 0.02, 0.14, 0.015, 0.1, 0, 0.7)], v.no);
+      this.animar(null, 0.35, (k) => p.position.set(0, 0.3 + 0.25 * k + 0.35 * Math.sin(k * Math.PI), 0.1));
+    } else this.vapor(v.x, v.z, 1.9, 5);
+    this.h.som("abre");
+    if (v.def.cura) this.h.combate.soltarEssencia(new Vector3((x + v.x) / 2, 0.9, Math.min(z, v.z - 3.4)));
+    this.h.achou(v.def, v.i);
+  }
+
+  /** Brasas em arco para a frente do estrado: queimam quem está perto e deixam três fogos no chão. */
+  private cuspirBrasas(v: Vivo): void {
+    v.t = BRASEIRO_ESPERA;
+    const z0 = v.z - 5.6;
+    for (const [i, dx] of [-2.7, 0, 2.7].entries()) {
+      const m = this.novaChama(this.raiz, 2.2, 0.8);
+      const xf = v.x + dx, zf = z0 - (i === 1 ? 0.7 : 0);
+      this.animar(m, 0.5 + i * 0.07, (k) => {
+        m.position.set(v.x + (xf - v.x) * k, 2.1 - 1.9 * k + 1.7 * Math.sin(k * Math.PI), v.z + (zf - v.z) * k);
+        if (k >= 1) { this.porFogo(xf, zf, 0.95, 3.2); this.h.combate.ferirArea(xf, zf, 1.9, 14, { fogo: true, empurrao: 3 }); }
+      }, true);
+    }
+    this.h.combate.impacto(new Vector3(v.x, 2, v.z - 0.6), 40, 0.07);
+    this.h.combate.ruido(new Vector3(v.x, 0, z0), 9);
+    this.h.som("fogo");
+  }
+
+  /** O caldo escorre pelo estrado e escalda a faixa em frente. */
+  private derramar(v: Vivo): void {
+    v.estado = "feito";
+    const z0 = v.z - 3.3;
+    const no = MeshBuilder.CreateDisc("caldo", { radius: 1, tessellation: 24 }, this.scene);
+    no.rotation.x = Math.PI / 2;
+    no.material = this.matCaldo;
+    no.isPickable = false;
+    no.parent = this.raiz;
+    no.metadata = { noOutline: true };
+    this.animar(no, 0.7, (k) => { const e = 1 - (1 - k) ** 2; no.scaling.set(0.5 + 1.2 * e, 0.4 + 2.1 * e, 1); no.position.set(v.x, 0.2, z0 - 2.4 * e); });
+    this.vapor(v.x, z0 - 2.2, 0.3, 12);
+    this.h.combate.impacto(new Vector3(v.x, 2, v.z - 0.8), 16, 0.1, false);
+    this.h.combate.ferirFaixa(v.x, z0, 0, -1, 5, 3.4, 30, { cambaleio: 1.3, empurrao: 3 });
+    this.h.combate.ruido(new Vector3(v.x, 0, z0), 10);
+    this.h.som("pedra");
+  }
+  private vapor(x: number, z: number, y: number, n: number): void {
+    for (let i = 0; i < n; i++) {
+      const m = MeshBuilder.CreateSphere("vapor", { diameter: 0.6, segments: 5 }, this.scene);
+      m.material = this.matVapor;
+      m.isPickable = false;
+      m.parent = this.raiz;
+      m.metadata = { noOutline: true, noDepth: true };
+      const a = i * 2.4, r = 0.35 * Math.sqrt(i);
+      this.animar(m, 1 + (i % 4) * 0.25, (k) => { m.position.set(x + Math.cos(a) * r, y + 1.7 * k, z + Math.sin(a) * r * 1.5); m.scaling.setAll(0.6 + 1.2 * k); m.visibility = Math.min(1, k * 6) * (1 - k); }, true);
+    }
   }
 
   private espalharBrasas(v: Vivo, dir: Vector3): void {
@@ -572,6 +660,7 @@ export class ObjetosVivos implements CenarioReativo {
 
   private mover(v: Vivo, dt: number, tremula: (m: AbstractMesh) => void): void {
     if (v.chama && v.estado === "aceso") tremula(v.chama);
+    if (v.def.tipo === "fixo" && v.t > 0) v.t = Math.max(0, v.t - dt);
     if (v.def.tipo === "sino" && v.t > 0) {
       v.t = Math.max(0, v.t - dt);
       (v.movel as TransformNode).rotation.x = Math.sin((2.4 - v.t) * 7) * 0.55 * (v.t / 2.4);
@@ -632,7 +721,7 @@ export class ObjetosVivos implements CenarioReativo {
       for (const m of pai?.getChildMeshes(false) ?? []) m.dispose(false, true);
     }
     this.raiz.dispose(false, false);
-    for (const m of [this.matChama, this.matClarao, this.matOleo]) m.dispose();
+    for (const m of [this.matChama, this.matClarao, this.matOleo, this.matVapor, this.matCaldo]) m.dispose();
   }
 }
 
@@ -640,6 +729,7 @@ function pegada(d: ObjetoDef): [number, number] {
   if (d.tipo === "barril") return [0.45, 0.45];
   if (d.tipo === "caixote") return [0.45, 0.45];
   if (d.tipo === "candeeiro") return [0.4, 0.4];
+  if (d.tipo === "fixo") return d.forma === "cama" ? [0.5, 0.85] : [1.2, 2.6]; // o estrado barra a heroína: a pegada vai até a borda
   if (d.tipo === "sino") return [0.75, 0.4];
   if (d.tipo === "vasculha") { const r = VASCULHA[d.forma as FormaVasculha].r; return [r, r]; }
   const f = TOMBA[d.forma as FormaTomba];

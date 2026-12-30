@@ -646,7 +646,7 @@ async function main(): Promise<void> {
       objetos = new ObjetosVivos(scene, OBJETOS[salaId], b.maxX + 1.5, -b.minZ + 1.5, b, [
         { x: room.spawn.x, z: room.spawn.z, r: 2.6 }, { x: room.exit.x, z: room.exit.z, r: room.exit.radius + 0.4 }, { x: room.brazier.x, z: room.brazier.z, r: 3 },
         ...room.readables.map((r) => ({ x: r.x, z: r.z, r: 0.7 })),
-      ], {
+      ], room.brazier, {
         combate: combat,
         som: playObjeto,
         achou: (o, i) => {
@@ -711,7 +711,7 @@ async function main(): Promise<void> {
     if (!o) return;
     const k = keyText("interact");
     const nome = o.forma ? T[`obj_${o.forma}` as keyof typeof T] : "";
-    gestoTexto = o.gesto === "acender" ? F("gestoAcender", { k }) : o.gesto === "tocar" ? F("gestoTocar", { k }) : F(o.gesto === "derrubar" ? "gestoDerrubar" : "gestoVasculhar", { k, o: nome });
+    gestoTexto = o.gesto === "acender" ? F("gestoAcender", { k }) : o.gesto === "tocar" ? F("gestoTocar", { k }) : o.gesto === "aticar" ? F("gestoAticar", { k }) : o.gesto === "servir" ? F("gestoServir", { k }) : o.gesto === "olhar" ? F("gestoOlhar", { k }) : F(o.gesto === "derrubar" ? "gestoDerrubar" : "gestoVasculhar", { k, o: nome });
     if (!pressionado || !gestoSolto) return;
     gestoSolto = false;
     o.agir();

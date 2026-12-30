@@ -13,6 +13,9 @@ comportamento em `scenes/crypt/objetos.ts`, `actors/enemies/skeleton.ts` e `comb
 | Estante, lápide, coluna, lenha, varal | tomba e esmaga | idem | | empurra |
 | Baú, cesto, trouxa, gaveteiro, pote | abre | abre | | vasculha |
 | Sino | toca | toca | | toca |
+| Braseiro da câmara (com mortos de pé) | cospe brasas em arco, a cada 14 s | idem | | atiça: idem |
+| Caldeirão da Cozinha (com mortos de pé) | derrama e escalda a faixa em frente | idem | | serve a sopa: cura, uma vez |
+| Três camas do Dormitório | | | | olha embaixo do travesseiro |
 
 - Explosão alcança outros barris, derruba móveis, acende candeeiros e também fere a heroína.
 - Candeeiro aceso: os mortos em volta andam e atacam mais devagar.

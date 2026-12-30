@@ -177,7 +177,10 @@ test("objetos: toda sala tem objetos dentro dos limites, e o que se vasculha con
     const l = M.OBJETOS[id];
     assert.ok(l?.length >= 5, id);
     for (const o of l) {
-      assert.ok(Math.abs(o.u) <= 0.8 && Math.abs(o.v) <= 0.8, id);
+      // A peça fixa acompanha a cena, em metros (cama) ou no centro do estrado; as demais, em fração da sala.
+      const lim = o.tipo === "fixo" ? 17 : 0.8;
+      assert.ok(Math.abs(o.u) <= lim && Math.abs(o.v) <= lim, id);
+      if (o.tipo === "fixo") assert.ok(o.forma && (o.forma === "braseiro" || o.texto), id);
       if (o.tipo === "vasculha") assert.ok(o.texto && o.forma, id);
       if (o.tipo === "tomba") assert.ok(o.forma, id);
     }
