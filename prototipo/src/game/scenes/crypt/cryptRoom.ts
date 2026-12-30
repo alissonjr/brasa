@@ -164,7 +164,17 @@ function kitRecolor(name: string, c0: Color3): Color3 {
   const c = new Color3(Math.pow(c0.r, 0.62), Math.pow(c0.g, 0.62), Math.pow(c0.b, 0.62));
   if (name === "Red") {
     const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
-    return new Color3(c.r * 0.28 + l * 0.72, c.g * 0.28 + l * 0.72, c.b * 0.28 + l * 0.72).scale(0.58); // tijolo apagado: o quente da tela e o fogo
+    return new Color3(c.r * 0.28 + l * 0.72, c.g * 0.28 + l * 0.72, c.b * 0.28 + l * 0.72).scale(0.5); // tijolo apagado: o quente da tela e o fogo
+  }
+  // FOTOGRAFIA: teto de valor. Osso, cal, papel e o metal dos suportes de tocha saiam brancos puros e
+  // viravam o ponto mais claro do quadro, acima do fogo e da heroina. Acima do joelho a cor comprime
+  // e puxa para um osso envelhecido: o branco da tela fica reservado para a chama.
+  const KNEE = 0.5;
+  const mx = Math.max(c.r, c.g, c.b);
+  if (mx > KNEE) {
+    const k = (KNEE + (mx - KNEE) * 0.3) / mx;
+    const over = Math.min(1, (mx - KNEE) / 0.5);
+    return new Color3(c.r * k * (1 - 0.02 * over), c.g * k * (1 - 0.06 * over), c.b * k * (1 - 0.16 * over));
   }
   return c;
 }
@@ -251,6 +261,16 @@ export function setupCryptScene(scene: Scene, camera: Camera): CryptCtx {
   // Os olhos dos mortos (e o orbe da mao) pedem glow via addIncludedOnlyMesh, e cada malha incluida custa 1
   // draw call por ator no passe do glow. O halo de um olho de poucos pixels, visto da camera alta, nao
   // compensa: os olhos seguem emissivos no passe principal (pontos ciano), so sem o halo.
+  // FOTOGRAFIA: o halo usava a cor emissiva cheia e, somado por cima, lavava chamas e brasas num borrao
+  // branco-amarelo (o fogo lia como lampada, sem forma). O halo de fogo passa a ser um ambar baixo: a
+  // FORMA da chama (gradiente ambar->vermelho) fica no passe principal e o glow so a envolve.
+  glow.customEmissiveColorSelector = (mesh, _sub, material, result) => {
+    const em = (material as unknown as { emissiveColor?: Color3 }).emissiveColor;
+    if (mesh.name === "chamas") result.set(0.42, 0.17, 0.04, 1);
+    else if (mesh.name === "braseiro_brasas" && em) result.set(em.r * 0.45, em.g * 0.45, em.b * 0.45, 1); // apagadas, nao brilham
+    else if (em) result.set(em.r, em.g, em.b, 1);
+    else result.set(0, 0, 0, 1);
+  };
   const addGlowMesh = glow.addIncludedOnlyMesh.bind(glow);
   glow.addIncludedOnlyMesh = (mesh) => {
     if (/olhos/i.test(mesh.name)) return;
@@ -371,7 +391,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   const casters: AbstractMesh[] = [];
   // ignite (0..1): fator de aceso. Tochas de parede nascem 1 (sempre acesas); o BRASEIRO
   // nasce 0 (apagado) e sobe na virada frio->quente ao ser aceso.
-  const flames: { pos: Vector3; scale: number; light: PointLight | null; base: number; seed: number; ignite: number }[] = [];
+  const flames: { pos: Vector3; scale: number; light: PointLight | null; base: number; seed: number; ignite: number; stretch?: number }[] = [];
   let arenaDispose: (() => void) | undefined; // descarte extra da arena do Guardião (observer/glow)
   let decayWebMat: StandardMaterial | null = null; // teia de aranha (reuso por sala)
   let decayMossMat: StandardMaterial | null = null; // musgo/trepadeira (reuso por sala)
@@ -655,7 +675,10 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   function makeFlame(pos: Vector3, scale: number, lightInt: number, withLight: boolean): Flame {
     if (!flameBase) {
       const mat = new StandardMaterial("flameMat", scene);
-      mat.emissiveColor = new Color3(1, 0.66, 0.3); // o glow não lê a cor do vértice: sem isto o halo sai branco
+      // A cor final e emissivo x cor do vertice: com emissivo laranja a chama saia da cor do piso aceso e
+      // sumia no quadro. Emissivo claro, e o gradiente (ambar na base, vermelho na ponta) fica nos vertices.
+      mat.emissiveColor = new Color3(1, 0.9, 0.62);
+      mat.backFaceCulling = false; // o torno fecha com faces viradas para dentro: com o descarte a gota saia vazada // o glow não lê a cor do vértice: sem isto o halo sai branco
       mat.diffuseColor = Color3.Black();
       mat.specularColor = Color3.Black();
       mat.disableLighting = true;
@@ -666,7 +689,8 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
       const vc: number[] = [];
       for (let i = 1; i < vp.length; i += 3) {
         const h = Math.max(0, Math.min(1, (vp[i]! + 0.35) / 0.79));
-        vc.push(1, 1 - 0.72 * h, 0.75 * (1 - h) * (1 - h) + 0.05, 1);
+        // Base ambar (nao amarelo-branco): com o glow, a chama estourava para branco e lia como lampada.
+        vc.push(1, 1 - 0.5 * h, 0.72 * (1 - h) * (1 - h) + 0.06, 1);
       }
       base.setVerticesData("color", vc);
       base.material = mat;
@@ -867,8 +891,15 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   // Acendedora a reacende (setBrazierLit). As duas chamas laterais (offering) acompanham.
   // Antessala: a chama fica na bacia baixa do braseiro (antessala/braseiro.ts), no eixo da sala.
   const brazierFlame = def.antessala
-    ? makeFlame(new Vector3(L.altar.x, 1.3, AZ), 1.05, 2.0, true)
+    ? makeFlame(new Vector3(L.altar.x, 1.8, AZ), 1.55, 2.0, true)
     : makeFlame(new Vector3(0, 2.2, AZ), def.boss ? 2.1 : 1.6, def.boss ? 3.0 : 2.4, true);
+  // Linguas menores em volta da chama principal (so na antessala): dao volume e silhueta de fogo.
+  const brazierTongues = def.antessala
+    ? [[-0.3, 0.14, 0.95], [0.26, -0.2, 0.8], [0.08, 0.3, 0.68]].map(([dx, dz, s]) => makeFlame(new Vector3(L.altar.x + dx!, 1.3, AZ + dz!), s!, 0, false))
+    : [];
+  for (const f of brazierTongues) f.ignite = 0;
+  // Chama esguia e alta: vista de cima, a gota larga lia como um disco amarelo chapado na bacia.
+  if (def.antessala) brazierFlame.stretch = 1.45;
   // Anel de caveiras do altar (sempre presente; instanciado via clusterGrime no flush).
   for (let i = 0; i < (def.antessala ? 0 : 8); i++) {
     const a = (i / 8) * Math.PI * 2;
@@ -1435,7 +1466,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
         const on = f.ignite > 0.02;
         const o = i * 16;
         const sx = on ? f.scale : 0; // apagada: matriz degenerada
-        const sy = on ? f.scale * (0.9 + 0.18 * Math.sin(t * 13 + f.seed)) * (0.4 + 0.6 * f.ignite) : 0;
+        const sy = on ? f.scale * (f.stretch ?? 1) * (0.9 + 0.18 * Math.sin(t * 13 + f.seed)) * (0.4 + 0.6 * f.ignite) : 0;
         flameBuf.fill(0, o, o + 16);
         flameBuf[o] = sx; flameBuf[o + 5] = sy; flameBuf[o + 10] = sx; flameBuf[o + 15] = 1;
         flameBuf[o + 12] = f.pos.x; flameBuf[o + 13] = f.pos.y; flameBuf[o + 14] = f.pos.z;
@@ -1491,6 +1522,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     const wallK = clamp01((t - 0.35) / 0.45); // 2o: paredes (oferendas + nevoa)
     const vaultK = clamp01((t - 0.6) / 0.4); // 3o: abobada (luz ambiente)
     brazierFlame.ignite = floorK;
+    for (const f of brazierTongues) f.ignite = floorK;
     applyPools(floorK, wallK);
     if (offerL) offerL.ignite = wallK;
     if (offerR) offerR.ignite = wallK;

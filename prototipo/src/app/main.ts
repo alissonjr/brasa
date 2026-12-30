@@ -239,7 +239,9 @@ async function main(): Promise<void> {
   enableSsao(scene, camera.camera, { strength: 1.0, base: 0.35, radius: 0.0009, area: 0.0075 });
   // ESTILO (Bloco 3, §4.3): edge-detect de cena (linha de tinta no MUNDO). Antes da finalização
   // para a linha ser papelada/posterizada junto. Pulado em WebGPU (GLSL); fica o inverted-hull.
-  addSceneOutline(camera.camera, { thickness: 1.4, strength: 0.85 });
+  // FOTOGRAFIA: a linha do cenario fica mais fina e mais leve que o casco dos atores (hierarquia de
+  // traco: personagem grosso, mundo fino). Antes piso, entulho e heroina tinham o mesmo peso.
+  addSceneOutline(camera.camera, { thickness: 1.1, strength: 0.6 });
   // ESTILO (Bloco 2, §4.2a): passe de finalização (papel + dither + posterize). Em WebGPU é
   // pulado (GLSL); o resto da pilha estilizada segue valendo.
   addFinishingPass(camera.camera, { posterizeLevels: 22, ditherStrength: 0.6, paperStrength: 0.15 });
@@ -480,6 +482,7 @@ async function main(): Promise<void> {
     brasaFill.style.setProperty("--v", `${Math.round(brasaMeter)}%`);
     brasaLabel.textContent = brasaMeter >= 100 ? `${T.hudBrasa}  ${T.hudErupcao}` : T.hudBrasa;
     brasaWrap.classList.toggle("ready", brasaMeter >= 100);
+    brasaWrap.classList.toggle("has-charge", brasaMeter >= 1);
   };
   // Enche a barra causando dano (combat:hit) e apanhando (hero:hit).
   platform.events.on<{ damage: number }>("combat:hit", ({ damage }) => {
@@ -1107,6 +1110,7 @@ async function main(): Promise<void> {
       color: MARK_COLOR[it.id] ?? "var(--gold-300)",
       name: () => T[it.name],
       promise: () => "",
+      nearWithin: it.radius + 1.3, // fotografia: de longe só o ícone; nome e tecla chegam com a heroína
       key: () => keyText(it.action),
       showWithin: it.radius + 4.5,
       x: it.x,

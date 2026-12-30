@@ -982,3 +982,37 @@ html.ui-open .exit-marker { visibility: hidden; }
 .hud-boss--nome { width: 300px; }
 .hud-boss--nome .hud-boss__track { height: 7px; border-color: var(--gold-600); }
 .hud-boss--nome .hud-boss__fill { background: var(--gold-300); }
+
+
+/* ===== FOTOGRAFIA DO HUD: a moldura serve a imagem =====
+   O quadro é escuro e a luz é a personagem; caixas opacas com borda dourada viravam os objetos mais
+   contrastados da tela. Aqui o HUD recua: placas viram véus que se dissolvem, o que não tem uso
+   agora (frasco zerado, marcador distante) fica em repouso, e o texto se sustenta por sombra. */
+.hud-depth {
+  width: min(300px, 28vw);
+  padding: var(--sp-2) var(--sp-5) var(--sp-3) var(--sp-3);
+  background: linear-gradient(90deg, rgba(12, 10, 9, 0.72), rgba(12, 10, 9, 0.46) 62%, rgba(12, 10, 9, 0));
+  border: 0;
+  border-left: 2px solid color-mix(in srgb, var(--tone) 55%, transparent);
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.hud-depth__obj { font-size: var(--fs-sm); color: var(--text-mid); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+.hud-depth__head { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+.hud-link { width: 10px; height: 14px; border-width: 1.5px; }
+.hud-link:nth-child(even) { width: 5px; height: 12px; }
+
+/* Frascos: sem caixa. Zerado fica quase apagado e sem rótulo; com carga, o slot acende. */
+.hud-potions { background: none; border: 0; padding: 4px 2px; gap: var(--sp-3); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+.hud-pot { color: var(--text-hi); }
+.hud-pot.off { opacity: 0.28; font-size: 0; gap: 4px; }
+.hud-pot.off .ds-kbd { font-size: 11px; }
+
+/* Marcadores do mundo: longe, só um ícone pequeno e translúcido; perto, o conjunto inteiro. */
+.exit-marker:not(.near) .exit-marker__badge { transform: scale(0.62); opacity: 0.72; background: rgba(15, 12, 10, 0.6); box-shadow: none; }
+.exit-marker:not(.near) .exit-marker__key { display: none; }
+.exit-marker__badge { transition: transform var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out); }
+
+/* Brasa: vazia, a barra era uma caixa preta sem explicação; some até ter carga. */
+.brasa-bar:not(.has-charge) { opacity: 0.38; }
