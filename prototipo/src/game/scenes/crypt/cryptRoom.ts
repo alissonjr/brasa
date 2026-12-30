@@ -1474,7 +1474,8 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     for (let i = 0; i < poolSpecs.length; i++) {
       const g = poolSpecs[i]!;
       let a = g.base;
-      if (g.mode === "torch") a *= 0.55 + 0.45 * wallK;
+      // Antessala: as tochas esperam mais baixas antes do braseiro (a virada tem de onde subir).
+      if (g.mode === "torch") a *= def.antessala ? 0.36 + 0.64 * wallK : 0.55 + 0.45 * wallK;
       else if (g.mode === "warm") a *= 0.4 + 0.6 * wallK;
       else if (g.mode === "cold") a *= 1 - 0.5 * floorK;
       else if (g.mode === "porta") a *= g.gain ?? 0; // a porta de pedra (antessala): abre e fecha, independente da gangorra
@@ -1502,6 +1503,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     ctx.ambient.intensity = COLD_INTENSITY - THEME.amb.warmDrop * 0.7 * vaultK; // a abobada esfria por ultimo
     ctx.ambient.diffuse = Color3.Lerp(COLD_AMB, WARM_AMB, vaultK);
     ctx.key.intensity = (THEME.key.intensity - THEME.key.warmDrop * k) * (def.antessala ? 0.9 : 0.8);
+    applyGrade(ctx.pipe, THEME, k); // a etalonagem vira junto com a luz (ver applyGrade)
     cave?.setLit(k);
     atmosphere?.setLit(k);
     antessala?.setLit(k);

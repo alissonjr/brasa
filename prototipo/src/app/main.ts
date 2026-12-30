@@ -613,6 +613,7 @@ async function main(): Promise<void> {
     currentRoom = room;
     perf.logRoom(perfIndex, perfKind); // mede draw calls da sala recem-montada (gate de performance)
     hero.teleport(room.spawn);
+    camera.frameToward(room.brazier); // fotografia: o quadro puxa para o centro de interesse da sala
     camera.snap(room.spawn); // cola a câmera atrás do herói na nova sala (sem varrer o cenário)
     hero.combat.refillSpark(); // entra com a fagulha cheia
     combat.setEnemyBounds(room.enemyBounds); // inimigos não recuam para trás do altar/paredes

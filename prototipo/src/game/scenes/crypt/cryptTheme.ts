@@ -208,22 +208,42 @@ export function temaLateral(d: Desvio["tema"]): FloorTheme {
   };
 }
 
-/** Aplica a etalonagem do andar ao pipeline (ColorCurves + vinheta). Chamado ao montar cada sala. */
+/**
+ * Aplica a etalonagem do andar ao pipeline (ColorCurves, vinheta e exposicao). Chamado ao montar cada
+ * sala e a cada passo da virada do braseiro.
+ *
+ * FOTOGRAFIA: a etalonagem acompanha a luz (`lit` 0..1). Antes ela era fixa por andar, entao a virada
+ * frio->quente mexia so nas lampadas e a imagem final quase nao mudava. Agora o estado FRIO fecha a
+ * imagem (sombras mais densas e azuis, claros contidos, menos cor, exposicao mais baixa, vinheta mais
+ * pesada) e o estado ACESO abre (claros ambar, mais cor, exposicao acima, vinheta leve e quente).
+ */
 export function applyGrade(
-  pipe: { imageProcessing: { colorCurves: ColorCurves | null; vignetteColor: { r: number; g: number; b: number; a: number } } },
-  t: FloorTheme
+  pipe: {
+    imageProcessing: {
+      colorCurves: ColorCurves | null;
+      vignetteColor: { r: number; g: number; b: number; a: number };
+      vignetteWeight: number;
+      exposure: number;
+    };
+  },
+  t: FloorTheme,
+  lit = 0
 ): void {
   const g = t.grade;
+  const k = lit < 0 ? 0 : lit > 1 ? 1 : lit;
+  const mix = (cold: number, warm: number): number => cold + (warm - cold) * k;
   const cc = pipe.imageProcessing.colorCurves ?? new ColorCurves();
   cc.shadowsHue = g.shadowsHue;
-  cc.shadowsDensity = g.shadowsDensity;
-  cc.shadowsSaturation = g.shadowsSaturation;
+  cc.shadowsDensity = mix(g.shadowsDensity + 12, g.shadowsDensity - 4);
+  cc.shadowsSaturation = mix(g.shadowsSaturation + 8, g.shadowsSaturation);
   cc.highlightsHue = g.highlightsHue;
-  cc.highlightsDensity = g.highlightsDensity;
-  cc.highlightsSaturation = g.highlightsSaturation;
-  cc.globalSaturation = g.globalSaturation;
+  cc.highlightsDensity = mix(g.highlightsDensity * 0.7, g.highlightsDensity + 14);
+  cc.highlightsSaturation = mix(g.highlightsSaturation, g.highlightsSaturation + 12);
+  cc.globalSaturation = mix(g.globalSaturation - 8, g.globalSaturation + 10);
   pipe.imageProcessing.colorCurves = cc;
-  pipe.imageProcessing.vignetteColor = new Color4(g.vignette[0], g.vignette[1], g.vignette[2], 1);
+  pipe.imageProcessing.exposure = mix(0.98, 1.14);
+  pipe.imageProcessing.vignetteWeight = mix(2.5, 1.6);
+  pipe.imageProcessing.vignetteColor = new Color4(g.vignette[0] + 0.05 * k, g.vignette[1] + 0.015 * k, g.vignette[2] * (1 - 0.6 * k), 1);
 }
 
 // ---------------------------------------------------------------------------------------------
