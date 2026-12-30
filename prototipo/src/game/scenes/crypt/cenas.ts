@@ -444,7 +444,7 @@ function lar(k: CenaKit, n: number): void {
   // Bancos de pedra dos dois lados; a cada andar, um detalhe diferente de quem se sentava ali.
   for (const s of [-1, 1]) {
     const tombado = (n + (s > 0 ? 1 : 0)) % 4 === 0;
-    k.caixa("#5d6068", s * 2.9, y0 + (tombado ? 0.16 : 0.24), z + 0.1, 0.62, tombado ? 0.32 : 0.48, 2.3, tombado ? { z: s * 0.5, y: s * 0.2 } : { y: s * 0.06 });
+    k.caixa("#434851", s * 2.9, y0 + (tombado ? 0.16 : 0.24), z + 0.1, 0.62, tombado ? 0.32 : 0.48, 2.3, tombado ? { z: s * 0.5, y: s * 0.2 } : { y: s * 0.06 });
   }
   const lado = n % 2 ? 1 : -1;
   if (n % 3 === 1) { k.caixa(PANO, lado * 2.9, y0 + 0.53, z + 0.5, 0.56, 0.1, 0.8, { y: 0.1 }); k.caixa(PANO, lado * 2.9, y0 + 0.6, z + 0.45, 0.5, 0.06, 0.5, { y: 0.4 }); } // manto dobrado no banco

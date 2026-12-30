@@ -688,7 +688,7 @@ export function buildFloorScape(scene: Scene, L: Layout, kind: RoomKind, index: 
       const pts: [number, number][] = [[sx, sz]];
       let x = sx, z = sz, a = a0;
       for (let s = 0; s < segs; s++) {
-        a += (r() - 0.5) * 1.25;
+        a += (r() - 0.5) * (depth === 0 ? 0.7 : 1.25); // o tronco anda quase reto (conduz o olho); os ramos vagueiam
         const step = 0.45 + r() * 0.7;
         x += Math.cos(a) * step; z += Math.sin(a) * step;
         if (Math.abs(x) > HX - 1.1 || Math.abs(z) > HZ - 1.1) break;
@@ -714,10 +714,16 @@ export function buildFloorScape(scene: Scene, L: Layout, kind: RoomKind, index: 
         ribbon(emisF, [pts[k]!, pts[k + 1]!], [widths[k]! * 0.42, widths[k + 1]! * 0.42], 0.026, [1, 1, 1]);
       }
     };
-    const n = 8;
+    // CENARIO: as raizes de brasa NASCEM do braseiro original (no fundo da sala) e se abrem em leque
+    // para a entrada, mais grossas junto dele. Antes irradiavam do centro da sala, sem levar a lugar
+    // nenhum; agora quem entra pela porta le o chao como um caminho ate o braseiro.
+    const n = 9;
+    const rootZ = AZ - 3.5; // pe do degrau do estrado
     for (let i = 0; i < n; i++) {
-      const a0 = (i / n) * Math.PI * 2 + r() * 0.5;
-      fissure(cc.x + Math.cos(a0) * 1.8, cc.z + Math.sin(a0) * 1.8, a0, 7 + Math.floor(r() * 7), 0.24 + r() * 0.1, 0);
+      const t = i / (n - 1);
+      const a0 = -Math.PI / 2 + (t - 0.5) * 2.5 + (r() - 0.5) * 0.18;
+      const centro = 1 - Math.abs(t - 0.5) * 2; // as do meio vao mais longe e sao mais grossas
+      fissure((t - 0.5) * 3.6, rootZ - 0.2 - (1 - centro) * 0.5, a0, 12 + Math.floor(centro * 12 + r() * 5), 0.3 + centro * 0.16 + r() * 0.06, 0);
     }
     // pedras e cinzas soltas junto das fendas
     for (let i = 0, tr = 0; i < 18 && tr < 200; tr++) {

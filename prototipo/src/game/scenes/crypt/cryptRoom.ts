@@ -854,7 +854,8 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   // --- Altar ao fundo (norte): estrado + degrau + braseiro (a Brasa). Antessala: sem altar. ---
   if (!def.antessala) {
   const daisMat = new StandardMaterial("matEstrado", scene);
-  daisMat.diffuseColor = Color3.FromHexString("#363b43");
+  // A pedra do estrado puxa um pouco para a pedra do andar (antes era o mesmo cinza em todas as salas).
+  daisMat.diffuseColor = Color3.Lerp(Color3.FromHexString("#363b43"), Color3.FromHexString(THEME.stone).scale(0.42), 0.4);
   daisMat.specularColor = Color3.Black();
   roomFlatMats.add(daisMat);
   const daisScale = L.daisScale;
@@ -883,6 +884,46 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   stepM.receiveShadows = true;
   stepM.parent = roomRoot;
   solidBox(stepM, "colisor_degrau");
+  // CENARIO: o estrado era a mesma caixa em todas as salas. A colisao segue igual (a IA e a camera contam
+  // com ela); o que muda e a FORMA lida: cada sala ganha um acabamento proprio, com a mesma pedra.
+  const W = 8 * daisScale;
+  const trim = (name: string, w: number, h: number, d: number, x: number, y: number, z: number, rot?: { y?: number; z?: number; x?: number }): void => {
+    const m = MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
+    m.position.set(x, y, z);
+    m.rotation.set(rot?.x ?? 0, rot?.y ?? 0, rot?.z ?? 0);
+    m.material = daisMat;
+    m.receiveShadows = true;
+    m.isPickable = false;
+    m.parent = roomRoot;
+    ctx.shadow.addShadowCaster(m);
+    casters.push(m);
+  };
+  const forma = def.boss ? 4 : def.lateral ? (def.lateral.id.length + def.index) % 4 : def.index % 4;
+  if (forma === 0) {
+    // Marcos baixos nos quatro cantos, um deles partido.
+    for (const [sx, sz, h] of [[-1, -1, 0.7], [1, -1, 0.7], [-1, 1, 0.95], [1, 1, 0.4]] as const) trim("estrado_marco", 0.7, h, 0.7, sx * (W / 2 - 0.35), 0.9 + h / 2, AZ + sz * 1.9);
+    trim("estrado_marco_caido", 0.6, 0.45, 0.6, W / 2 + 0.7, 0.24, AZ + 2.4, { z: 0.5, y: 0.4 });
+  } else if (forma === 1) {
+    // Dois patamares: uma laje menor por cima, deslocada para o fundo, e rodape na frente.
+    trim("estrado_laje", W * 0.62, 0.22, 2.6, 0, 1.01, AZ + 0.7);
+    trim("estrado_rodape", W + 0.5, 0.3, 0.4, 0, 0.15, AZ - 2.35);
+  } else if (forma === 2) {
+    // Abas laterais mais baixas (o estrado desce em degraus para os lados) e uma quina desabada.
+    for (const sx of [-1, 1]) trim("estrado_aba", 1.3, 0.5, 3.6, sx * (W / 2 + 0.65), 0.25, AZ + 0.2);
+    trim("estrado_quina", 1.1, 0.5, 0.9, -(W / 2 + 0.3), 0.3, AZ - 2.2, { y: 0.5, z: 0.3 });
+    trim("estrado_quina", 0.6, 0.35, 0.5, -(W / 2 + 1.3), 0.17, AZ - 2.7, { y: 1.1 });
+  } else if (forma === 3) {
+    // Mureta de encosto ao fundo, com um vao no meio, e lajotas soltas na frente.
+    for (const sx of [-1, 1]) trim("estrado_mureta", W * 0.36, 0.75, 0.45, sx * W * 0.3, 1.27, AZ + 2.0);
+    trim("estrado_lajota", 1.0, 0.16, 0.8, W / 2 - 0.9, 0.08, AZ - 2.8, { y: 0.3 });
+    trim("estrado_lajota", 0.8, 0.14, 0.7, -(W / 2 - 1.6), 0.07, AZ - 3.0, { y: -0.5 });
+  } else {
+    // A sala da Primeira: anel de pedras de borda em volta do braseiro original, aberto para a entrada.
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI * (0.02 + (i / 8) * 0.96); // meia-lua pelo fundo
+      trim("estrado_anel", 0.9, 0.5 + (i % 3) * 0.2, 0.6, Math.cos(a) * 3.3, 1.15 + (i % 3) * 0.1, AZ + 0.2 + Math.sin(a) * 1.7, { y: -a + Math.PI / 2 });
+    }
+  }
   }
 
   // Sala esquecida com estrado proprio (cenas.ts): sem a tocha, o anel de caveiras e o ritual das camaras.
