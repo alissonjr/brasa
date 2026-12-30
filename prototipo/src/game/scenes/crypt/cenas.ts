@@ -27,7 +27,7 @@ export interface CenaKit {
 }
 export type CenaPonto = Vector3;
 
-const PANO = "#a89a82", CORDA = "#7d6a48", MADEIRA = "#5b4029", TABUA = "#6f5236", FERRO = "#565a60", PEDRA = "#8d8a84", PEDRA_CLARA = "#b3ada2", PAPEL = "#cbbb97", COURO = "#4a3323", CARVAO = "#1d1b1b", LENCOL = "#c4b9a4", VERM = "#7a2c20", BRONZE = "#8a6a3c", OSSO = "#c9bda6";
+const PANO = "#a89a82", CORDA = "#7d6a48", MADEIRA = "#5b4029", TABUA = "#6f5236", FERRO = "#565a60", PEDRA = "#8d8a84", PEDRA_CLARA = "#b3ada2", PAPEL = "#cbbb97", COURO = "#4a3323", CARVAO = "#1d1b1b", LENCOL = "#c4b9a4", VERM = "#7a2c20", BRONZE = "#8a6a3c", OSSO = "#c9bda6", PALHA = "#8a7b55", TRAVESSEIRO = "#a39a88";
 
 // --- Peças que se repetem entre cenas ---
 /** Corpo amortalhado, deitado ao longo de z (ou girado). `aberta`: a mortalha vazia de quem levantou. */
@@ -47,12 +47,29 @@ function leito(k: CenaKit, x: number, z: number, rotY = 0, aberta = false): void
   k.solido(x, z, Math.abs(Math.sin(rotY)) > 0.7 ? 2.1 : 1.1, Math.abs(Math.sin(rotY)) > 0.7 ? 1.1 : 2.1, 0.8);
   mortalha(k, x, z, rotY, 0.4, aberta);
 }
+/**
+ * Cama pequena. Cada uma sai um pouco diferente (sorteio fixo pela posição): a maioria feita, algumas com
+ * a manta puxada para o chão ou o travesseiro caído, uma ou outra só no estrado. Fileira de camas
+ * idênticas lia como mostruário; assim lê como um quarto que alguém deixou.
+ */
 function cama(k: CenaKit, x: number, z: number, cor = LENCOL): void {
+  const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
+  const lado = h > 0.5 ? 1 : -1;
   k.caixa(MADEIRA, x, 0.2, z, 0.95, 0.3, 1.6);
-  k.caixa(cor, x, 0.4, z - 0.12, 0.88, 0.14, 1.25);
-  k.caixa(LENCOL, x, 0.44, z + 0.58, 0.62, 0.16, 0.34);
   k.caixa(MADEIRA, x, 0.5, z + 0.82, 0.95, 0.7, 0.08);
   k.solido(x, z, 0.95, 1.6, 0.8);
+  if (h < 0.14) { k.caixa(PALHA, x, 0.37, z, 0.84, 0.06, 1.4); return; } // só o enxergão: a manta foi levada
+  if (h < 0.42) {
+    // Manta puxada: metade na cama, metade escorrendo para o chão.
+    k.caixa(cor, x + lado * 0.2, 0.4, z - 0.2, 0.6, 0.12, 1.0, { y: lado * 0.16 });
+    k.caixa(cor, x + lado * 0.62, 0.2, z - 0.3, 0.1, 0.42, 0.8, { y: lado * 0.16, z: lado * 0.22 });
+    k.caixa(cor, x + lado * 0.86, 0.04, z - 0.36, 0.5, 0.06, 0.7, { y: lado * 0.3 });
+    k.caixa(TRAVESSEIRO, x - lado * 0.1, 0.44, z + 0.5, 0.58, 0.15, 0.32, { y: -lado * 0.35 });
+    return;
+  }
+  k.caixa(cor, x, 0.4, z - 0.12, 0.88, 0.14, 1.25);
+  if (h > 0.86) k.caixa(TRAVESSEIRO, x - lado * 0.75, 0.07, z + 0.3, 0.56, 0.14, 0.32, { y: lado * 0.7 }); // travesseiro no chão
+  else k.caixa(TRAVESSEIRO, x, 0.44, z + 0.58, 0.62, 0.16, 0.34, { y: (h - 0.6) * 0.5 });
 }
 function lanterninha(k: CenaKit, x: number, z: number, y = 0, acesa = false, r = 1): void {
   k.caixa(FERRO, x, y + 0.03 * r, z, 0.24 * r, 0.06 * r, 0.24 * r);
@@ -196,7 +213,7 @@ const CENAS: Record<string, (k: CenaKit) => void> = {
     k.prop("shrine_candles", { x: 6.5, z: az + 0.4, rotY: 0.3, collider: true });
     k.ler(-8, -1.8, "Duas ossadas sob o mesmo manto. Uma segurava a outra. Não havia fagulha para as duas, e nenhuma quis escolher.");
     k.ler(X - 3.6, 0.2, "Três macas gastas no mesmo lado. Quem as levava era sempre a mesma pessoa, e não trocava de ombro.");
-    k.ler(-X + 5, 3.8, "Não couberam nos túmulos. Alguém os deitou de frente para o altar, em fila, com os pés aquecidos em pano dobrado.");
+    k.ler(-X + 5, 3.8, "Não couberam nos túmulos. Alguém os deitou de frente para o braseiro, em fila, com os pés aquecidos em pano dobrado.");
   },
   // C6. A forja da Casa: aqui se fazia a lanterna de cada portadora. Os túmulos das que voltaram do meio.
   C6(k) {
@@ -301,7 +318,7 @@ const CENAS: Record<string, (k: CenaKit) => void> = {
   },
   dormitorio(k) {
     const { halfX: X, az } = k;
-    const cores = ["#7d6f8a", "#6f8072", "#8a6f5e", "#6b7a8f"];
+    const cores = ["#5f566a", "#56635a", "#6b5649", "#525e6e"]; // tecido velho e empoeirado, nao pastel limpo
     for (let i = 0; i < 6; i++) { const x = 5.6 + i * 1.95; if (x < X - 1.2) { cama(k, x, 5.6, cores[i % 4]); cama(k, x, -5.4, cores[(i + 2) % 4]); } cama(k, -x < -X + 1.2 ? -X + 1.6 : -x, 5.6, cores[(i + 1) % 4]); }
     for (let i = 0; i < 5; i++) cama(k, -5.6 - i * 1.95, -5.4, cores[(i + 3) % 4]);
     // Brinquedos: bola de pano, cavalinho, blocos com letras, a cadeira de Guida com a vela apagada.
@@ -333,7 +350,114 @@ const CENAS: Record<string, (k: CenaKit) => void> = {
   },
 };
 
+/**
+ * O ESTRADO de cada sala esquecida. Antes, as cinco repetiam o altar das câmaras (anel de caveiras, tocha,
+ * candelabros, pilha de ossos), que domina o quadro e apagava a identidade da sala. Aqui o centro do
+ * estrado é a peça que resume o lugar e guarda o achado da missão. `y0` é o topo do estrado.
+ */
+const ALTARES: Record<string, (k: CenaKit) => void> = {
+  // A estante de leitura com o Livro das Portadoras aberto; a página que falta é a de cima.
+  arquivo(k) {
+    const z = k.az, y0 = 0.9;
+    k.caixa(MADEIRA, 0, y0 + 0.5, z + 0.1, 0.22, 1.0, 0.22); k.caixa(MADEIRA, 0, y0 + 0.06, z + 0.1, 0.8, 0.12, 0.6);
+    k.caixa(TABUA, 0, y0 + 1.08, z, 1.15, 0.08, 0.8, { x: -0.38 });
+    k.caixa(COURO, 0, y0 + 1.14, z, 0.98, 0.06, 0.64, { x: -0.38 });
+    k.caixa(PAPEL, -0.25, y0 + 1.18, z, 0.44, 0.03, 0.56, { x: -0.38 }); k.caixa(PAPEL, 0.2, y0 + 1.18, z + 0.04, 0.3, 0.03, 0.5, { x: -0.38, y: 0.08 }); // a da direita, rasgada: mais estreita
+    k.caixa(VERM, 0.02, y0 + 1.1, z - 0.36, 0.06, 0.02, 0.36, { x: -0.38 });
+    pilhaDeLivros(k, -1.9, z + 0.4, 5, y0); pilhaDeLivros(k, 1.8, z - 0.1, 3, y0); pilhaDeLivros(k, 2.5, z + 0.6, 6, y0);
+    for (let i = 0; i < 7; i++) k.caixa(PAPEL, -1 + Math.sin(i * 2.3) * 1.6, y0 + 0.02, z - 1 + Math.cos(i * 1.7) * 0.7, 0.3, 0.02, 0.4, { y: i * 1.1 });
+    k.lote("candle_triple", { x: -0.9, z: z + 0.7, y: y0, scale: 0.9 }); k.chama(-0.9, y0 + 0.62, z + 0.7, 0.22);
+    k.poca(0, z - 2.4, 3.2, "#ffc880", 0.42);
+    k.solido(0, z + 0.1, 1.2, 0.9, 2.4);
+  },
+  // O caldeirão de Lia sobre o tripé, a colher pendurada ao lado, as tigelas empilhadas à espera.
+  cozinha(k) {
+    const z = k.az, y0 = 0.9;
+    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.5; k.caixa(FERRO, Math.cos(a) * 0.7, y0 + 0.4, z + Math.sin(a) * 0.7, 0.09, 0.9, 0.09, { z: -Math.cos(a) * 0.3, x: Math.sin(a) * 0.3 }); }
+    k.cilindro(FERRO, 0, y0 + 0.95, z, 0.85, 1.55, 1.0, undefined, 12); k.cilindro(FERRO, 0, y0 + 1.4, z, 0.08, 1.7, 1.7, undefined, 12);
+    k.cilindro("#7a5230", 0, y0 + 1.46, z, 0.04, 1.4, 1.4, undefined, 12);
+    k.cilindro(CARVAO, 0, y0 + 0.08, z, 0.14, 1.1, 1.3, undefined, 9); k.chama(0.2, y0 + 0.3, z - 0.2, 0.26); k.chama(-0.25, y0 + 0.28, z + 0.15, 0.2);
+    k.caixa(MADEIRA, 1.7, y0 + 0.9, z + 0.3, 0.12, 1.8, 0.12); k.caixa(MADEIRA, 1.35, y0 + 1.74, z + 0.3, 0.8, 0.1, 0.1);
+    k.cilindro(BRONZE, 1.05, y0 + 1.3, z + 0.3, 0.8, 0.05, 0.05, undefined, 5); k.cilindro(BRONZE, 1.05, y0 + 0.86, z + 0.3, 0.1, 0.3, 0.16, undefined, 8);
+    for (let i = 0; i < 6; i++) k.cilindro(OSSO, -1.8, y0 + 0.05 + i * 0.07, z + 0.2, 0.06, 0.42, 0.26, undefined, 10);
+    for (let i = 0; i < 3; i++) k.cilindro(OSSO, -2.5 + i * 0.1, y0 + 0.05 + i * 0.07, z - 0.5, 0.06, 0.42, 0.26, undefined, 10);
+    k.poca(0, z - 2.4, 3.4, "#ff9a40", 0.5);
+    k.solido(0, z, 1.7, 1.7, 2.2);
+  },
+  // O bloco por cortar e, encostada nele, a lápide em branco de Caetano, com o malho largado em cima.
+  pedreira(k) {
+    const z = k.az, y0 = 0.9;
+    k.caixa(PEDRA, 0.3, y0 + 0.6, z + 0.2, 2.0, 1.2, 1.3, { y: 0.1 });
+    k.caixa("#8d877a", 0.5, y0 + 1.4, z + 0.3, 1.2, 0.4, 0.9, { y: 0.16 });
+    for (let c = 0; c < 4; c++) k.caixa("#4a463f", -0.72 + c * 0.02, y0 + 0.62, z - 0.28 + c * 0.3, 0.05, 0.6, 0.06, { y: 0.1 }); // furos de cunha
+    k.caixa("#cfc8ba", -1.25, y0 + 0.72, z - 0.35, 0.8, 1.45, 0.16, { x: -0.2, y: 0.25 }); // a lápide em branco, encostada
+    k.cilindro(MADEIRA, 0.6, y0 + 1.66, z + 0.2, 0.6, 0.07, 0.07, { z: Math.PI / 2, y: 0.5 }, 6); k.caixa(FERRO, 0.86, y0 + 1.68, z + 0.06, 0.2, 0.16, 0.3, { y: 0.5 });
+    k.cilindro(FERRO, -0.6, y0 + 0.04, z - 1.0, 0.44, 0.04, 0.07, { z: Math.PI / 2, y: 0.9 }, 5);
+    for (let i = 0; i < 14; i++) k.caixa(PEDRA_CLARA, Math.sin(i * 3.1) * 2.4, y0 + 0.04, z - 0.9 + Math.cos(i * 1.9) * 1.0, 0.2, 0.08, 0.14, { y: i });
+    k.lote("candle_triple", { x: -2.4, z: z + 0.6, y: y0 }); k.chama(-2.4, y0 + 0.62, z + 0.6, 0.22);
+    k.poca(-0.6, z - 2.4, 3.2, "#ffd9a0", 0.45);
+    k.solido(0.3, z + 0.2, 2.2, 1.4, 2.4);
+  },
+  // A última cama, a maior, com a manta de retalhos; o cavalinho e a vela de quem velava.
+  dormitorio(k) {
+    const z = k.az, y0 = 0.9;
+    k.caixa(MADEIRA, 0, y0 + 0.22, z, 1.3, 0.34, 2.2, { y: Math.PI / 2 }); k.caixa(MADEIRA, -1.12, y0 + 0.6, z, 0.1, 0.9, 1.3);
+    k.caixa(TRAVESSEIRO, -0.7, y0 + 0.5, z, 0.4, 0.16, 0.8);
+    const retalhos = ["#6b4a3a", "#56635a", "#7a6a3e", "#525e6e", "#7a3a30", "#5f566a"];
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) k.caixa(retalhos[(i * 2 + j * 3) % 6]!, -0.2 + i * 0.36, y0 + 0.44 + ((i + j) % 2) * 0.012, z - 0.4 + j * 0.4, 0.35, 0.08, 0.39);
+    for (let j = 0; j < 3; j++) k.caixa(retalhos[(j * 2 + 1) % 6]!, 1.16, y0 + 0.2, z - 0.4 + j * 0.4, 0.08, 0.44, 0.39, { z: -0.12 }); // a manta cai pelo pé da cama
+    k.caixa(TABUA, 1.9, y0 + 0.3, z - 0.9, 0.56, 0.2, 0.16, { y: 0.5 }); k.caixa(TABUA, 2.12, y0 + 0.5, z - 1.02, 0.13, 0.28, 0.13, { y: 0.5, z: -0.3 }); // cavalinho
+    k.cilindro(OSSO, -2.0, y0 + 0.16, z + 0.5, 0.32, 0.1, 0.12, undefined, 6); k.cilindro(BRONZE, -2.0, y0 + 0.02, z + 0.5, 0.04, 0.3, 0.3, undefined, 8); // a vela apagada com os dedos
+    k.poca(0, z - 2.4, 3.2, "#cfd8ff", 0.3);
+    k.solido(0, z, 2.3, 1.4, 1.6);
+  },
+  // O pedestal da encomenda de Marta: uma lanterna pequena, acesa, entre dois ganchos que ficaram vazios.
+  lanternas(k) {
+    const z = k.az, y0 = 0.9;
+    k.cilindro(PEDRA, 0, y0 + 0.45, z, 0.9, 0.7, 0.95, undefined, 8); k.cilindro(PEDRA_CLARA, 0, y0 + 0.93, z, 0.08, 0.9, 0.9, undefined, 8);
+    lanterninha(k, 0, z, y0 + 0.97, true, 1.5); k.chama(0, y0 + 1.36, z, 0.16);
+    for (const s of [-1, 1]) {
+      k.caixa(FERRO, s * 2.0, y0 + 1.0, z + 0.4, 0.1, 2.0, 0.1); k.caixa(FERRO, s * 1.6, y0 + 1.96, z + 0.4, 0.9, 0.08, 0.08);
+      k.cilindro(FERRO, s * 1.25, y0 + 1.82, z + 0.4, 0.22, 0.03, 0.03, undefined, 4); // gancho vazio
+    }
+    lanterninha(k, -1.3, z - 0.8, y0, false, 1.1); k.caixa("#3d4148", 1.2, y0 + 0.12, z - 0.9, 0.2, 0.3, 0.2, { x: 1.4, y: 0.6 }); // uma apagada de pé, outra tombada
+    k.poca(0, z - 2.2, 4.2, "#ffb050", 0.6);
+    k.solido(0, z, 1.0, 1.0, 2.4);
+  },
+};
+
+/**
+ * O LAR de cada câmara. Não há o que adorar aqui: o que havia no fundo de cada andar era o braseiro
+ * comum, onde a gente dali se sentava para se aquecer. Sai o altar (anel de caveiras, velas votivas,
+ * placa) e entra o braseiro apagado sobre o estrado, com os bancos de quem ficava em volta e o que
+ * cada um largou. A estilha de Brasa é o que sobrou aceso no fundo da bacia.
+ */
+function lar(k: CenaKit, n: number): void {
+  const z = k.az, y0 = 0.9, chefe = n === 7, e = chefe ? 1.5 : 1;
+  k.cilindro(PEDRA, 0, y0 + 0.25 * e, z, 0.5 * e, 0.9 * e, 1.15 * e, undefined, 10);
+  k.cilindro(PEDRA, 0, y0 + 0.68 * e, z, 0.4 * e, 1.75 * e, 0.9 * e, undefined, 12);
+  k.cilindro("#6f6c68", 0, y0 + 0.9 * e, z, 0.06 * e, 1.9 * e, 1.75 * e, undefined, 12);
+  k.cilindro(CARVAO, 0, y0 + 0.92 * e, z, 0.04, 1.5 * e, 1.5 * e, undefined, 12);
+  for (let i = 0; i < 5; i++) k.caixa(i === 2 ? "#ff7a2a" : "#3a2420", Math.sin(i * 2.1 + n) * 0.4 * e, y0 + 0.96 * e, z + Math.cos(i * 1.7 + n) * 0.35 * e, 0.2, 0.1, 0.16, { y: i + n }); // tições; um ainda vivo
+  k.solido(0, z, 1.8 * e, 1.8 * e, 2.2);
+  if (chefe) return; // o braseiro original: só ele e as raízes de brasa que saem do chão
+  // Bancos de pedra dos dois lados; a cada andar, um detalhe diferente de quem se sentava ali.
+  for (const s of [-1, 1]) {
+    const tombado = (n + (s > 0 ? 1 : 0)) % 4 === 0;
+    k.caixa("#5d6068", s * 2.9, y0 + (tombado ? 0.16 : 0.24), z + 0.1, 0.62, tombado ? 0.32 : 0.48, 2.3, tombado ? { z: s * 0.5, y: s * 0.2 } : { y: s * 0.06 });
+  }
+  const lado = n % 2 ? 1 : -1;
+  if (n % 3 === 1) { k.caixa(PANO, lado * 2.9, y0 + 0.53, z + 0.5, 0.56, 0.1, 0.8, { y: 0.1 }); k.caixa(PANO, lado * 2.9, y0 + 0.6, z + 0.45, 0.5, 0.06, 0.5, { y: 0.4 }); } // manto dobrado no banco
+  if (n % 3 === 2) for (let i = 0; i < 3; i++) k.cilindro(OSSO, lado * (2.2 - i * 0.42), y0 + 0.05, z - 1.2 + (i % 2) * 0.25, 0.08, 0.34, 0.22, undefined, 8); // tigelas pousadas na borda
+  if (n % 3 === 0) { k.caixa(MADEIRA, lado * 1.9, y0 + 0.16, z - 1.3, 0.4, 0.32, 0.4, { y: 0.5 }); k.cilindro(MADEIRA, -lado * 2.0, y0 + 0.07, z - 1.4, 0.9, 0.08, 0.08, { z: Math.PI / 2, y: 0.7 }, 6); } // banquinho e atiçador
+  for (let i = 0; i < 9; i++) k.caixa(CARVAO, Math.sin(i * 3.7 + n) * 1.7, y0 + 0.02, z - 0.6 + Math.cos(i * 2.3 + n) * 1.3, 0.14, 0.04, 0.1, { y: i }); // cinza e carvão espalhados
+}
+for (let n = 1; n <= 7; n++) ALTARES["C" + n] = (k) => lar(k, n);
+
 export const temCena = (id: string): boolean => id in CENAS;
+/** true quando a sala tem estrado próprio (o altar comum das câmaras não deve ser montado por baixo). */
+export const temAltarProprio = (id: string): boolean => id in ALTARES;
 export function montarCena(id: string, k: CenaKit): void {
   CENAS[id]?.(k);
+  ALTARES[id]?.(k);
 }

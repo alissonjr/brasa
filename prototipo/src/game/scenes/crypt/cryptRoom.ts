@@ -29,7 +29,7 @@ import { pickLayout } from "./cryptLayouts";
 import { buildFloorScape } from "./cryptDecor";
 import { buildCave } from "./cryptCave";
 import { applyGrade, createAtmosphere, temaLateral, themeFor } from "./cryptTheme";
-import { montarCena } from "./cenas";
+import { montarCena, temAltarProprio } from "./cenas";
 import type { Desvio } from "../../rpg/desvios";
 import { antessalaTheme } from "./antessala/clima";
 import { buildAntessala } from "./antessala";
@@ -885,7 +885,9 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   solidBox(stepM, "colisor_degrau");
   }
 
-  if (!def.antessala) placeProp(P.torch!, { x: 0, z: AZ, y: 0.9, collider: true });
+  // Sala esquecida com estrado proprio (cenas.ts): sem a tocha, o anel de caveiras e o ritual das camaras.
+  const altarProprio = !def.antessala && temAltarProprio(def.lateral?.id ?? "C" + (def.index + 1));
+  if (!def.antessala && !altarProprio) placeProp(P.torch!, { x: 0, z: AZ, y: 0.9, collider: true });
   const brazier = new Vector3(0, 0.9, AZ);
   // A BRASA do altar nasce APAGADA: só acende (frio->quente) quando a sala é limpa e a
   // Acendedora a reacende (setBrazierLit). As duas chamas laterais (offering) acompanham.
@@ -901,12 +903,15 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   // Chama esguia e alta: vista de cima, a gota larga lia como um disco amarelo chapado na bacia.
   if (def.antessala) brazierFlame.stretch = 1.45;
   // Anel de caveiras do altar (sempre presente; instanciado via clusterGrime no flush).
-  for (let i = 0; i < (def.antessala ? 0 : 8); i++) {
-    const a = (i / 8) * Math.PI * 2;
+  // O anel de caveiras muda a cada andar (quantas, e onde o circulo esta aberto): o mesmo anel fechado
+  // de oito em todas as camaras fazia o altar parecer carimbado.
+  const RING = [8, 6, 7, 5, 8, 4, 3][def.index % 7]!;
+  for (let i = 0; i < (def.antessala || altarProprio ? 0 : RING); i++) {
+    const a = (i / 8) * Math.PI * 2 + def.index * 0.9;
     batch("skull", { x: Math.cos(a) * 1.7, z: AZ + Math.sin(a) * 1.1, y: 0.9, rotY: a + 1.2, scale: 0.32 });
   }
-  const offerL = def.antessala ? null : makeFlame(new Vector3(-2.7, 1.05, AZ), 0.4, 0, false);
-  const offerR = def.antessala ? null : makeFlame(new Vector3(2.7, 1.05, AZ), 0.4, 0, false);
+  const offerL = def.antessala || altarProprio ? null : makeFlame(new Vector3(-2.7, 1.05, AZ), 0.4, 0, false);
+  const offerR = def.antessala || altarProprio ? null : makeFlame(new Vector3(2.7, 1.05, AZ), 0.4, 0, false);
   // Braseiro e oferendas começam apagados (a sala nasce fria).
   brazierFlame.ignite = 0;
   if (offerL) offerL.ignite = 0;
@@ -1280,15 +1285,18 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     case "node": // antessala vazia: so a planta e a luz do andar (o nome vem no HUD; a mobilia, na fase R1)
       break;
     default: { // câmara ou sala esquecida: altar e entulho comuns, cenografia composta à mão em cenas.ts
-      clusterRitual();
+      if (!altarProprio) clusterRitual();
       if (def.boss) clusterCatacomb(false);
-      clusterGrime(def.boss ? 0.3 : 0.5);
+      if (!altarProprio) clusterGrime(def.boss ? 0.3 : 0.5);
       dressing = false; // cada peça da cena fica exatamente onde foi desenhada
       const cor = (hex: string): StandardMaterial => {
         let m = cenaMats.get(hex);
         if (!m) {
           m = new StandardMaterial("cena_" + hex.slice(1), scene);
-          m.diffuseColor = Color3.FromHexString(hex);
+          // Teto de valor (como no kit): lencol, papel, cal e pedra clara nao passam do fogo em brilho.
+          const c = Color3.FromHexString(hex);
+          const mx = Math.max(c.r, c.g, c.b);
+          m.diffuseColor = mx > 0.62 && !/^#ff/i.test(hex) ? c.scale((0.62 + (mx - 0.62) * 0.35) / mx) : c;
           m.specularColor = Color3.Black();
           roomFlatMats.add(m);
           cenaMats.set(hex, m);
