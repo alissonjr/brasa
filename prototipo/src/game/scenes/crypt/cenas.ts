@@ -1,5 +1,6 @@
 import type { StandardMaterial, Vector3 } from "@babylonjs/core";
 import type { PropOpts } from "./antessala/types";
+import { guarnecer, type Ocupado } from "./guarnicao";
 
 /**
  * CAMADA JOGO (Brasa). CENAS: a cenografia composta à mão de cada câmara e de cada sala esquecida.
@@ -24,6 +25,9 @@ export interface CenaKit {
   chama(x: number, y: number, z: number, escala: number): void;
   poca(x: number, z: number, r: number, cor: string, alfa: number): void;
   ler(x: number, z: number, texto: string): void;
+  /** Pilares e tochas da planta (a guarnição desvia deles). */
+  pilares?: { x: number; z: number }[];
+  tochas?: { x: number; z: number }[];
 }
 export type CenaPonto = Vector3;
 
@@ -439,12 +443,19 @@ function lar(k: CenaKit, n: number): void {
   k.cilindro("#6f6c68", 0, y0 + 0.9 * e, z, 0.06 * e, 1.9 * e, 1.75 * e, undefined, 12);
   k.cilindro(CARVAO, 0, y0 + 0.92 * e, z, 0.04, 1.5 * e, 1.5 * e, undefined, 12);
   for (let i = 0; i < 5; i++) k.caixa(i === 2 ? "#ff7a2a" : "#3a2420", Math.sin(i * 2.1 + n) * 0.4 * e, y0 + 0.96 * e, z + Math.cos(i * 1.7 + n) * 0.35 * e, 0.2, 0.1, 0.16, { y: i + n }); // tições; um ainda vivo
+  // Detalhe do braseiro: três pés de ferro, argolas de carregar, a fuligem que subiu pela borda e a grelha.
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.5; k.caixa(FERRO, Math.cos(a) * 0.62 * e, y0 + 0.2 * e, z + Math.sin(a) * 0.62 * e, 0.14 * e, 0.4 * e, 0.2 * e, { y: -a }); }
+  for (const s of [-1, 1]) k.cilindro(FERRO, s * 0.95 * e, y0 + 0.72 * e, z, 0.05, 0.32 * e, 0.32 * e, { z: Math.PI / 2 }, 8);
+  for (let i = 0; i < 7; i++) k.caixa("#2a2623", Math.cos(i * 0.9) * 0.94 * e, y0 + 0.93 * e, z + Math.sin(i * 0.9) * 0.94 * e, 0.2 * e, 0.03, 0.12 * e, { y: -i * 0.9 });
+  for (let i = -2; i <= 2; i++) k.caixa(FERRO, i * 0.26 * e, y0 + 0.95 * e, z, 0.04, 0.03, Math.sqrt(1 - (i * 0.34) ** 2) * 1.4 * e);
   k.solido(0, z, 1.8 * e, 1.8 * e, 2.2);
   if (chefe) return; // o braseiro original: só ele e as raízes de brasa que saem do chão
   // Bancos de pedra dos dois lados; a cada andar, um detalhe diferente de quem se sentava ali.
   for (const s of [-1, 1]) {
     const tombado = (n + (s > 0 ? 1 : 0)) % 4 === 0;
-    k.caixa("#434851", s * 2.9, y0 + (tombado ? 0.16 : 0.24), z + 0.1, 0.62, tombado ? 0.32 : 0.48, 2.3, tombado ? { z: s * 0.5, y: s * 0.2 } : { y: s * 0.06 });
+    // Banco de laje sobre dois apoios (não um bloco): tampo gasto no meio, apoios recuados.
+    if (tombado) { k.caixa("#434851", s * 2.9, y0 + 0.16, z + 0.1, 0.62, 0.14, 2.3, { z: s * 0.5, y: s * 0.2 }); k.caixa("#3a3e46", s * 2.75, y0 + 0.14, z + 0.9, 0.5, 0.28, 0.34, { y: 0.4 }); k.caixa("#3a3e46", s * 3.3, y0 + 0.14, z - 0.7, 0.5, 0.28, 0.34, { y: -0.3 }); }
+    else { for (const d of [-0.8, 0.8]) k.caixa("#3a3e46", s * 2.9, y0 + 0.17, z + 0.1 + d, 0.5, 0.34, 0.34, { y: s * 0.06 }); k.caixa("#434851", s * 2.9, y0 + 0.4, z + 0.1, 0.64, 0.12, 2.3, { y: s * 0.06 }); k.caixa("#3d4149", s * 2.9, y0 + 0.465, z + 0.1, 0.4, 0.012, 0.9, { y: s * 0.06 }); }
   }
   const lado = n % 2 ? 1 : -1;
   if (n % 3 === 1) { k.caixa(PANO, lado * 2.9, y0 + 0.53, z + 0.5, 0.56, 0.1, 0.8, { y: 0.1 }); k.caixa(PANO, lado * 2.9, y0 + 0.6, z + 0.45, 0.5, 0.06, 0.5, { y: 0.4 }); } // manto dobrado no banco
@@ -458,6 +469,19 @@ export const temCena = (id: string): boolean => id in CENAS;
 /** true quando a sala tem estrado próprio (o altar comum das câmaras não deve ser montado por baixo). */
 export const temAltarProprio = (id: string): boolean => id in ALTARES;
 export function montarCena(id: string, k: CenaKit): void {
-  CENAS[id]?.(k);
-  ALTARES[id]?.(k);
+  // A cena e o marco do estrado registram onde puseram coisas; a guarnição entra só no que sobrou livre.
+  const ocupado: Ocupado[] = [];
+  const marca = (x: number, z: number, r: number): void => { ocupado.push({ x, z, r }); };
+  const k2: CenaKit = {
+    ...k,
+    prop: (nome, o) => { marca(o.x, o.z, 1.5); k.prop(nome, o); },
+    lote: (nome, o, sombra) => { marca(o.x, o.z, 0.9); k.lote(nome, o, sombra); },
+    caixa: (cor, x, y, z, w, h, d, rot) => { if (y < 2.6) marca(x, z, Math.max(w, d) / 2 + 0.15); k.caixa(cor, x, y, z, w, h, d, rot); },
+    cilindro: (cor, x, y, z, h, dt, db, rot, lados) => { if (y < 2.6) marca(x, z, Math.max(dt, db, rot ? h : 0) / 2 + 0.15); k.cilindro(cor, x, y, z, h, dt, db, rot, lados); },
+    solido: (cx, cz, w, d, h) => { marca(cx, cz, Math.max(w, d) / 2 + 0.2); k.solido(cx, cz, w, d, h); },
+    ler: (x, z, t) => { marca(x, z, 0.8); k.ler(x, z, t); },
+  };
+  CENAS[id]?.(k2);
+  ALTARES[id]?.(k2);
+  guarnecer(id, k, ocupado, k.pilares ?? [], k.tochas ?? []);
 }
