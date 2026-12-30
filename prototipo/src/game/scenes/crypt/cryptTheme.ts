@@ -8,6 +8,7 @@ import {
   Vector3,
 } from "@babylonjs/core";
 import type { ArcRotateCamera, Scene, Texture } from "@babylonjs/core";
+import type { Desvio } from "../../rpg/desvios";
 
 /**
  * CAMADA JOGO (Brasa). IDENTIDADE POR ANDAR. Cada um dos 7 andares tem um TEMA (rocha da caverna,
@@ -190,6 +191,21 @@ export const FLOOR_THEMES: FloorTheme[] = [
 
 export function themeFor(index: number): FloorTheme {
   return FLOOR_THEMES[Math.max(0, Math.min(FLOOR_THEMES.length - 1, index))]!;
+}
+
+/** Tema de uma sala esquecida: parte do andar-base (rocha, terreno, borda) e troca pedra, luz, neblina e ar. */
+export function temaLateral(d: Desvio["tema"]): FloorTheme {
+  const t = themeFor(d.base);
+  return {
+    ...t,
+    name: t.name + "_lateral",
+    stone: d.pedra,
+    fog: { cold: d.neblina, warm: d.neblina, density: t.fog.density },
+    amb: { cold: d.ambiente, warm: d.ambiente, intensity: d.intensidade, warmDrop: 0.05 },
+    key: { ...t.key, diffuse: d.ambiente, warmDrop: 0.05 },
+    pool: { torch: d.poca, accent: d.poca, warm: true },
+    particles: { kind: d.particulas, rate: 0.9 },
+  };
 }
 
 /** Aplica a etalonagem do andar ao pipeline (ColorCurves + vinheta). Chamado ao montar cada sala. */

@@ -65,7 +65,7 @@ const CSS = `
 .dn { position:absolute; left:0; top:0; display:none; white-space:nowrap; user-select:none;
   font-family:var(--font-display,"Cinzel",Georgia,serif); font-weight:800; line-height:1;
   letter-spacing:.02em; will-change:transform,opacity;
-  -webkit-text-stroke:3px var(--ink-950,#06080c); paint-order:stroke fill;
+  -webkit-text-stroke:3px var(--ink-950,#0a0807); paint-order:stroke fill;
   text-shadow:0 2px 3px rgba(0,0,0,.65); }
 .dn.on { display:block; }
 .dn-hit   { color:var(--gold-200,#ffe0a0); font-size:calc(var(--fs-lg,20px) * 1.2); }

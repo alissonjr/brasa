@@ -86,6 +86,8 @@ export interface GameSaveData {
   codex: string[];
   character: CharacterSave;
   run: RunSave;
+  /** RPG: a ficha da Acendedora (nível, atributos, talentos, bolsa, missões). Lida com defesa por `Ficha.carregar`. */
+  rpg?: unknown;
   /**
    * Legado do armário (meta-progressão, doc 4.2): frascos que a Acendedora anterior deixou "para quem
    * descer", por antessala (7 listas de até 4 tipos). Mora FORA de `run` de propósito: sobrevive à descida
@@ -225,6 +227,7 @@ export function readGameSave(blob: Record<string, unknown> | undefined): GameSav
     codex: readCodex(o, run),
     character: readCharacter(o.character as Record<string, unknown> | undefined),
     run,
+    rpg: o.rpg,
     legado: Pocoes.lerLegado(o.legado),
   };
 }

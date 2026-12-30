@@ -39,6 +39,7 @@ cada doc de elemento termina com checklist de aceite (DoD).
 - [`spec-chefe-guardiao.md`](spec-chefe-guardiao.md) - o Guardião da Brasa apagada (chefe do slice).
 - [`spec-progressao-e-economia.md`](spec-progressao-e-economia.md) - a fagulha, upgrades por braseiro, economia.
 - [`spec-fluxo-e-persistencia.md`](spec-fluxo-e-persistencia.md) - estados, save, fluxo de telas.
+- [`rpg.md`](rpg.md) - ficha, equipamento, missões, Lembrados, salas esquecidas e finais.
 - [`spec-ui-hud-ux.md`](spec-ui-hud-ux.md) - HUD, menus, acessibilidade.
 - [`spec-set-pieces.md`](spec-set-pieces.md) - momentos roteirizados (acender a Brasa, despertares, queda).
 - [`spec-vertical-slice-cripta.md`](spec-vertical-slice-cripta.md) - a descida jogável de 5-7 salas + chefe; substitui o spec do protótipo de Jericó.

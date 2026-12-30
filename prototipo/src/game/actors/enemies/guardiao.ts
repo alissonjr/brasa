@@ -54,7 +54,7 @@ interface BossAttack {
 }
 
 const MODEL = "/models/personagens/guardia.glb";
-const HEIGHT = 2.2; // a Primeira Acendedora: mais alta que Cinza (1,8), não um gigante
+const HEIGHT = 2.65; // a Primeira Acendedora: a mais alta do poço (o maior dos mortos comuns tem 2,35)
 const MAX_HP = 340; // spec §2: vida medida em SEGUNDOS (~75-110 s), não esponja
 const MOVE_BASE = 1.6; // lento, pesado, solene (não corre); o escuro o acelera
 const FACE_OFFSET = 0; // corpo Quaternius (loader já converte a mão-dupla): olha para +Z
@@ -353,7 +353,7 @@ export class Guardiao implements CombatTarget {
   get hurtbox(): Hurtbox {
     const p = this.rootNode?.position ?? this.base;
     this.center_.copyFrom(p);
-    this.center_.y += HEIGHT * 0.48; // ~1,05: altura de golpe do herói (tronco)
+    this.center_.y += 1.05; // altura de golpe do herói (tronco)
     return { center: this.center_, radius: 1.3 }; // chefe: alvo generoso (corpo humanoide de 2,2 m), golpe confiável
   }
 

@@ -48,7 +48,8 @@ export type InputAction =
   | "lockOn"
   | "potion1"
   | "potion2"
-  | "interact";
+  | "interact"
+  | "ficha";
 
 /** Mapa ação -> lista de codes (KeyboardEvent.code ou Mouse0/1/2). O primeiro é o "principal". */
 export type KeyBindings = Record<InputAction, string[]>;
@@ -72,10 +73,11 @@ export const INPUT_ACTIONS: InputAction[] = [
   "potion1",
   "potion2",
   "interact",
+  "ficha",
 ];
 
 /** Ações consumidas por toque (não por estado contínuo). */
-const EDGE_ACTIONS: InputAction[] = ["jump", "attack", "heavy", "dodge", "ember", "execute", "ultimate", "pickup", "lockOn", "potion1", "potion2"];
+const EDGE_ACTIONS: InputAction[] = ["jump", "attack", "heavy", "dodge", "ember", "execute", "ultimate", "pickup", "lockOn", "potion1", "potion2", "ficha"];
 
 export const DEFAULT_BINDINGS: KeyBindings = {
   forward: ["KeyW", "ArrowUp"],
@@ -98,6 +100,7 @@ export const DEFAULT_BINDINGS: KeyBindings = {
   potion1: ["Digit1"], // beber Poção de Recuperação
   potion2: ["Digit2"], // beber Elixir de Fúria
   interact: ["KeyR", "Enter"], // segurar para acender a Brasa (hold)
+  ficha: ["KeyI"], // abre a ficha da personagem
 };
 
 export class InputState implements CombatInputSource {

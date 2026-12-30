@@ -113,7 +113,7 @@ export class ModelStage {
     const scene = new Scene(engine);
     this.scene = scene;
     // Fundo do nicho: pedra fria com um respiro quente ao centro (combina com o painel).
-    scene.clearColor = new Color4(0.043, 0.055, 0.078, 1);
+    scene.clearColor = new Color4(0.043, 0.036, 0.031, 1);
 
     const backdrop = this.opts.variant === "backdrop";
     // backdrop: enquadramento mais heroico (recuado, quase à altura dos olhos) e giro

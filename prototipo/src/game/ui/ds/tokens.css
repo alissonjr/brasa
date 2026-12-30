@@ -1,35 +1,38 @@
 /* CAMADA JOGO (Brasa). DESIGN SYSTEM, parte 1: TOKENS.
-   Direção: "preto e ouro de brasa". Quase-preto azulado (o poço frio) com ouro envelhecido
-   para moldura e a BRASA (laranja) reservada ao que está vivo: foco, fogo, ação principal.
+   Direção: a UI é feita do que existe no poço. PEDRA (superfícies: cinza quente, fuligem), OSSO e
+   CINZA (texto, fio de borda) e BRASA (laranja, só no que está vivo: foco, fogo, ação principal).
+   Sem ouro, sem filete duplo, sem ornamento de canto. `--gold-*` é o nome histórico da rampa de
+   osso/cinza (mantido para não reescrever cada regra); `--metal-*` acompanha. Cor de metal de verdade
+   só em `--ouro`, para o que é de metal na história (relíquia, peça equipada).
    Regra de ouro: tudo na UI usa estes tokens. Nenhum valor de cor, tamanho, sombra ou tempo
    é escrito solto em componente ou tela. */
 
 :root {
   /* ---------- Cor: tinta (superfícies, do mais fundo ao mais alto) ---------- */
-  --ink-950: #06080c;
-  --ink-900: #0a0d13;
-  --ink-850: #0f131b;
-  --ink-800: #141924;
-  --ink-700: #1c2230;
-  --ink-600: #272e3f;
-  --ink-500: #394256;
+  --ink-950: #0a0807;
+  --ink-900: #100d0b;
+  --ink-850: #161210;
+  --ink-800: #1d1916;
+  --ink-700: #28231e;
+  --ink-600: #38312a;
+  --ink-500: #4d443a;
 
-  /* ---------- Cor: ouro (moldura, rótulo, texto de destaque) ---------- */
-  --gold-100: #fff1cf;
-  --gold-200: #ffe0a0;
-  --gold-300: #f2c46d;
-  --gold-400: #d9a441;
-  --gold-500: #b5832d;
-  --gold-600: #8a621f;
-  --gold-700: #5c4115;
-  --gold-800: #3a2a10;
+  /* ---------- Cor: osso e cinza (fio de borda, rótulo, texto de destaque) ---------- */
+  --gold-100: #f1e9da;
+  --gold-200: #ddd2be;
+  --gold-300: #c3b59c;
+  --gold-400: #a39680;
+  --gold-500: #7f7464;
+  --gold-600: #5d554a;
+  --gold-700: #3e3933;
+  --gold-800: #2a2723;
 
   /* ---------- Cor: brasa (SÓ fogo, foco e ação principal) ---------- */
   --ember-200: #ffd9a8;
   --ember-300: #ffb259;
   --ember-400: #ff8a2c;
   --ember-500: #ff6a13;
-  --ember-600: #d94e0a;
+  --ember-600: #c2470c;
 
   /* ---------- Cor: semânticas ---------- */
   --frost-300: #8fd6e6; /* ameaça dos mortos, gelo (nunca positivo) */
@@ -39,32 +42,38 @@
   --life-400: #7fcf8f; /* cura */
 
   /* ---------- Cor: texto ---------- */
-  --text-hi: #f3e8d0; /* osso: títulos e texto principal */
-  --text-mid: #bdb299; /* texto de leitura */
-  --text-lo: #7f776a; /* apoio, rótulos desativados */
+  --text-hi: #f1e9da; /* osso: títulos e texto principal */
+  --text-mid: #c4b9a5; /* texto de leitura */
+  --text-lo: #93897a; /* apoio, rótulos desativados */
+
+  --ouro: #d9a441; /* metal de verdade: relíquia, peça equipada. Nada mais. */
 
   /* ---------- Metal (gradientes prontos) ---------- */
-  --metal-gold: linear-gradient(180deg, var(--gold-300) 0%, var(--gold-500) 55%, var(--gold-600) 100%);
+  --metal-gold: linear-gradient(180deg, var(--gold-300), var(--gold-500));
   --metal-gold-soft: linear-gradient(180deg, var(--gold-500), var(--gold-700));
-  --surface-panel: linear-gradient(165deg, var(--ink-700) 0%, var(--ink-800) 40%, var(--ink-900) 100%);
-  --surface-card: linear-gradient(180deg, rgba(40, 46, 63, 0.72), rgba(10, 13, 19, 0.94));
-  --surface-card-hot: linear-gradient(180deg, rgba(120, 66, 24, 0.4), rgba(10, 13, 19, 0.95));
+  --surface-panel: linear-gradient(180deg, #2a2520 0%, #1c1815 100%);
+  --surface-card: rgba(12, 10, 8, 0.42);
+  --surface-card-hot: linear-gradient(90deg, rgba(194, 71, 12, 0.34), rgba(194, 71, 12, 0.08));
+
+  --grao: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.05 .07' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .8  0 0 0 0 .72  0 0 0 0 .62  .55 0 0 0 -.2'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='.13'/%3E%3C/svg%3E");
+  /* Laje lascada: cantos cortados, um diferente do outro. */
+  --laje: polygon(0 9px, 7px 0, 38% 0, 38.6% 2px, 61% 2px, 61.5% 0, calc(100% - 14px) 0, 100% 6px, 100% calc(100% - 11px), calc(100% - 9px) 100%, 24% 100%, 23.4% calc(100% - 2px), 5px 100%, 0 calc(100% - 6px));
 
   /* ---------- Tipografia ---------- */
   --font-display: "Cinzel", "Trajan Pro", Georgia, serif; /* títulos, rótulos, botões */
   --font-text: "EB Garamond", Georgia, serif; /* leitura */
   /* Escala (razão ~1.25, ajustada à mão) */
-  --fs-2xs: 11px;
-  --fs-xs: 12px;
-  --fs-sm: 14px;
+  --fs-2xs: 12px;
+  --fs-xs: 13px;
+  --fs-sm: 15px;
   --fs-md: 17px;
   --fs-lg: 20px;
   --fs-xl: 26px;
   --fs-2xl: 34px;
   --fs-3xl: 46px;
   --fs-4xl: 64px;
-  --ls-caps: 0.2em; /* rótulos em caixa-alta */
-  --ls-title: 0.08em;
+  --ls-caps: 0.08em; /* rótulos em caixa-alta */
+  --ls-title: 0.02em;
 
   /* ---------- Espaço (base 4) ---------- */
   --sp-1: 4px;
@@ -77,9 +86,9 @@
   --sp-8: 64px;
 
   /* ---------- Forma ---------- */
-  --radius-sm: 3px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
   --line: 1px;
 
   /* ---------- Elevação e brilho ---------- */
@@ -88,7 +97,7 @@
   --shadow-3: 0 22px 54px rgba(0, 0, 0, 0.65);
   --glow-ember: 0 0 22px rgba(255, 138, 44, 0.42);
   --glow-ember-lg: 0 0 36px rgba(255, 138, 44, 0.5);
-  --glow-gold: 0 0 14px rgba(242, 196, 109, 0.35);
+  --glow-gold: 0 0 0 transparent;
   --glow-frost: 0 0 16px rgba(143, 214, 230, 0.35);
 
   /* ---------- Movimento ---------- */

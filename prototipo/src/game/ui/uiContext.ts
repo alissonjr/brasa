@@ -32,6 +32,10 @@ export interface UiContext {
   objective(): string;
   /** Personagem do jogador (escolhas da Nova Jornada). */
   character(): CharacterSave;
+  /** Abre a ficha (nível, talentos, equipamento, missões) por cima da pausa. */
+  abrirFicha(): void;
+  /** Há ponto ou talento por gastar (marca o botão da pausa). */
+  fichaPendente(): boolean;
 
   continueGame(): void | Promise<void>;
   /** Abre a criação de personagem (Nova Jornada). */

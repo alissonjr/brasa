@@ -4,7 +4,7 @@ import { HitStop, Tweens, Easings, createLightPool, type EventBus, type ThirdPer
 import { buildCapturedWeapon } from "../actors/weapons";
 import type { Acendedora } from "../actors/acendedora";
 import { TrainingDummy } from "../actors/trainingDummy";
-import { Skeleton, type SkeletonKind, type ShotSpec, type EnemyBounds } from "../actors/enemies/skeleton";
+import { Skeleton, type SkeletonOpts, type ShotSpec, type EnemyBounds } from "../actors/enemies/skeleton";
 import { Guardiao } from "../actors/enemies/guardiao";
 import { ABSORB, BURN } from "./tuning";
 import type { CombatTarget } from "./combatTarget";
@@ -92,7 +92,7 @@ export class CombatDirector {
     for (const e of this.enemies) e.setBounds(b);
   }
 
-  addSkeleton(spawn: Vector3, opts?: { kind?: SkeletonKind; respawns?: boolean }): Skeleton {
+  addSkeleton(spawn: Vector3, opts?: SkeletonOpts): Skeleton {
     const d = new Skeleton(this.scene, spawn, opts);
     if (this.enemyBounds) d.setBounds(this.enemyBounds);
     this.enemies.push(d);
@@ -198,6 +198,12 @@ export class CombatDirector {
     return n;
   }
 
+  /** Morto com nome ainda de pé (placa de nome no HUD); null se não há. */
+  get nomeadoVivo(): { nome: string; titulo: string; frac: number } | null {
+    for (const e of this.enemies) if (e.nomeado && e.health.alive) return { nome: e.nomeado.nome, titulo: e.nomeado.titulo, frac: e.health.fraction };
+    return null;
+  }
+
   /** ESTILO (Bloco 4): luz da Brasa do chefe (0..1); 1 (calmo) quando não há chefe ativo. */
   get bossBrasaLight(): number {
     return this.boss && this.boss.health.alive ? this.boss.brasaLightFraction : 1;
@@ -271,7 +277,9 @@ export class CombatDirector {
     this.tmpDir.normalize();
     this.hitTracked(e, "crit", 99999, this.tmpDir, 2, true, 0, false, true); // golpe letal: dispara morte + dissolução
     // Recompensa do finisher (loop do Doom: executar = sobreviver): cura + estouro + freeze + tremor.
-    this.hero.combat.heal(this.hero.combat.maxHealth * 0.15);
+    const longa = this.hero.combat.execucaoLonga; // talento "Devolver ao sono"
+    this.hero.combat.heal(this.hero.combat.maxHealth * (longa ? 0.35 : 0.15));
+    if (longa) this.hero.combat.refillSpark();
     this.events.emit("hero:heal", {}); // feedback positivo (brilho verde + carrilhão)
     healChime();
     this.fx.burst(c, 40);
@@ -290,7 +298,7 @@ export class CombatDirector {
       this.tmpDir.set(c.x - origin.x, 0, c.z - origin.z);
       if (this.tmpDir.lengthSquared() < 1e-4) this.tmpDir.set(0, 0, 1);
       this.tmpDir.normalize();
-      this.hitTracked(target, "crit", 60, this.tmpDir, 6, true, 0, false, true); // o fogo da Erupção ignora escudo
+      this.hitTracked(target, "crit", 60 * this.hero.combat.fogoMul, this.tmpDir, 6, true, 0, false, true); // o fogo da Erupção ignora escudo
     }
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2;
@@ -548,6 +556,7 @@ export class CombatDirector {
           p.damage = p.damage * 2 + 10;
           p.friendly = true;
           p.life = 2.5;
+          hc.dispararResposta();
           this.fx.burst(p.pos, 20);
           this.hitStop.trigger(5 / 60);
           this.camera.shake(0.06);
@@ -632,7 +641,7 @@ export class CombatDirector {
       if (!this.boss.health.alive && !this.bossCredited) {
         this.bossCredited = true;
         this.hero.combat.gainSparkCharge(1); // matar repõe Fagulha (mantém o fogo na turba)
-        this.events.emit("enemy:died", { reward: this.boss.reward });
+        this.events.emit("enemy:died", { reward: this.boss.reward, chefe: true });
       }
     }
     // Credita Fagulha por morto recém-derrotado (uma vez cada) + chance de soltar essência/arma.
@@ -640,7 +649,7 @@ export class CombatDirector {
       if (!e.health.alive && !this.dead.has(e)) {
         this.dead.add(e);
         this.hero.combat.gainSparkCharge(1); // matar repõe 1 carga de Fagulha
-        this.events.emit("enemy:died", { reward: e.reward });
+        this.events.emit("enemy:died", { reward: e.reward, kind: e.kind, nomeado: e.nomeado?.id ?? "" });
         this.maybeDropEssence(e);
         const wd = e.weaponDrop;
         if (wd) this.spawnDrop(wd, e.torsoPos);
@@ -727,7 +736,8 @@ export class CombatDirector {
       const wMul = clavaHeavy ? 2 : espada ? 1.5 : 1;
       // Dano esperado SEM bônus de posição/cambaleio: se o dano real passar disso (costas, flanco,
       // cambaleado) ou a Ressonância estiver alta, o número sai como crítico (brasa, maior).
-      const expected = tuning.damage * dmgMul * wMul;
+      const certeiro = hc.rolarCritico(); // RPG: chance de golpe certeiro
+      const expected = tuning.damage * dmgMul * wMul * certeiro;
       const resoHigh = hc.resonanceActive && hc.resonanceStreak >= 3;
       const hpBefore = target.health.current;
       const { guarded } = target.takeHit(expected, this.tmpDir, kb, heavy, tuning.poise ?? 0, true);
@@ -738,7 +748,7 @@ export class CombatDirector {
           x: hb.center.x,
           y: hb.center.y + hb.radius + 0.5,
           z: hb.center.z,
-          kind: guarded ? "block" : dealt > expected * 1.15 || resoHigh ? "crit" : "hit",
+          kind: guarded ? "block" : dealt > expected * 1.15 || resoHigh || certeiro > 1 ? "crit" : "hit",
           big: heavy,
         });
       }
@@ -834,7 +844,7 @@ export class CombatDirector {
       } else {
         this.tmpDir.copyFrom(fwd);
       }
-      this.hitTracked(target, "crit", t.damage, this.tmpDir, t.knockback, true, t.poise ?? 0); // guardBreak: o fogo ignora o escudo
+      this.hitTracked(target, "crit", t.damage * hc.fogoMul, this.tmpDir, t.knockback, true, t.poise ?? 0); // guardBreak: o fogo ignora o escudo
       this.applyBurn(target); // o fogo deixa Queimadura
       // W3: o fogo REACENDE a Brasa no Guardião -> cambaleio + dano dobrado (gangorra de luz).
       (target as { reignite?: () => void }).reignite?.();
@@ -878,7 +888,7 @@ export class CombatDirector {
       if (b.tick >= 1) {
         b.tick -= 1;
         this.tmpDir.set(0, 0, 1);
-        this.hitTracked(target, "burn", BURN.dps * b.stacks, this.tmpDir, 0, true);
+        this.hitTracked(target, "burn", BURN.dps * b.stacks * this.hero.combat.fogoMul, this.tmpDir, 0, true);
         this.fx.burst(target.hurtbox.center, 6);
       }
       if (b.time <= 0) {
@@ -962,7 +972,11 @@ export class CombatDirector {
   private onEnemyStrike(damage: number, unblockable = false): void {
     const blocking = this.hero.combat.isBlocking;
     const wasInvuln = this.hero.combat.invulnerable; // i-frames ativos no instante do golpe?
-    const { applied, died, guardBroken } = this.hero.combat.takeDamage(damage, unblockable);
+    const { applied, died, guardBroken, segundaChama } = this.hero.combat.takeDamage(damage, unblockable);
+    if (segundaChama) {
+      this.events.emit("hero:segundaChama", {});
+      this.fx.burst(this.hero.position.add(new Vector3(0, 1, 0)), 40);
+    }
     if (!applied) {
       // ESQUIVA PERFEITA: anulado pelos i-frames na janela inicial -> recompensa (uma por rolamento).
       if (wasInvuln && this.hero.combat.consumePerfectDodge()) this.rewardPerfectDodge();
@@ -985,6 +999,7 @@ export class CombatDirector {
     this.hitStop.trigger(10 / 60); // quase-colisão congela um instante (sensação de slow-mo)
     this.camera.shake(0.04);
     this.hero.combat.gainSparkCharge(1);
+    this.hero.combat.dispararResposta();
     this.fx.burst(this.hero.position.add(new Vector3(0, 1.2, 0)), 14);
     perfectDodgeChime();
     this.events.emit("hero:perfect", {}); // flash ciano no HUD
@@ -1006,6 +1021,7 @@ export class CombatDirector {
     if ((this.tmpFacing.x * dx + this.tmpFacing.z * dz) / len < 0.3) return false; // não está de frente
     e.stagger(0.8);
     hc.rewardParry();
+    hc.dispararResposta();
     this.fx.burst(c, 18);
     this.hitStop.trigger(6 / 60);
     this.camera.shake(0.05);

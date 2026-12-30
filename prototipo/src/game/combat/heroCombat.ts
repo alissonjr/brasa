@@ -4,6 +4,7 @@ import { AttackState, Health, type CombatInputSource, type InputSource } from "@
 import { DRINK, HERO, type AttackTuning, type PotionKind } from "./tuning";
 import type { EmberTuning, WeaponDef } from "./armas/tipos";
 import { buildSword } from "../actors/weapons";
+import { DANO_CRITICO, type Bonus } from "../rpg/bonus";
 
 /**
  * CAMADA JOGO. Combate da Acendedora (M2.0 esqueleto + M2.1 acerto + M2.2 moveset/recursos).
@@ -149,6 +150,16 @@ export class HeroCombat {
   // Ressonância: acertos encadeados sem apanhar dão dano crescente; zera ao tomar dano.
   private resonanceOn_ = false;
   private hitStreak_ = 0;
+
+  // --- RPG: soma da ficha (atributos, talentos, equipamento, dom). Ver src/game/rpg/ficha.ts ---
+  private fogoMul_ = 1;
+  private reducao_ = 0;
+  private critico_ = 0;
+  private respostaOn_ = false; // talento "Resposta": aparar ou esquivar por um triz aquece a lâmina
+  private respostaTimer_ = 0;
+  private execucaoLonga_ = false;
+  private segundaChama_ = false; // talento "Segunda chama": armada no começo de cada câmara
+  private segundaChamaGasta_ = false;
 
   constructor(scene: Scene, parent: TransformNode) {
     this.pivot = new TransformNode("weaponPivot", scene);
@@ -362,7 +373,55 @@ export class HeroCombat {
   /** Multiplicador de dano causado (lido pelo CombatDirector). Inclui buff temporário e Ressonância. */
   get damageMul(): number {
     const resonance = this.resonanceOn_ ? Math.min(0.3, this.hitStreak_ * 0.06) : 0;
-    return this.dmgMul + (this.buffTimer > 0 ? this.buffMul : 0) + resonance;
+    return this.dmgMul + (this.buffTimer > 0 ? this.buffMul : 0) + (this.respostaTimer_ > 0 ? 0.35 : 0) + resonance;
+  }
+  /** RPG: multiplicador do fogo (Golpe de Fogo, Queimadura e Erupção). */
+  get fogoMul(): number {
+    return this.fogoMul_;
+  }
+  /** RPG: sorteia o golpe certeiro. Devolve o multiplicador do golpe (1 = golpe comum). */
+  rolarCritico(): number {
+    return this.critico_ > 0 && Math.random() < this.critico_ ? DANO_CRITICO : 1;
+  }
+  /** RPG: talento "Devolver ao sono". */
+  get execucaoLonga(): boolean {
+    return this.execucaoLonga_;
+  }
+  /** RPG: aparou ou esquivou por um triz (talento "Resposta"). */
+  dispararResposta(): void {
+    if (this.respostaOn_) this.respostaTimer_ = 4;
+  }
+  /** RPG: nova câmara, a segunda chama volta a valer. */
+  rearmarSegundaChama(): void {
+    this.segundaChamaGasta_ = false;
+  }
+  /**
+   * RPG: soma a ficha sobre o herói-base. Chamar logo depois de `resetUpgrades()` e das dádivas; quem chama
+   * preserva a fração de vida (`main.ts`, `recalcularHeroi`).
+   */
+  aplicarFicha(b: Bonus, regras: { resposta: boolean; execucaoLonga: boolean; segundaChama: boolean }): void {
+    this.dmgMul += b.dano;
+    this.extraReach_ += b.alcance;
+    this.lifesteal_ += b.sede;
+    this.burnDurationBonus_ += b.queimaSec;
+    this.burnStackBonus_ += b.queimaPilha;
+    this.sparkRegenMul_ *= 1 + b.fagulha;
+    this.maxStamina_ += b.folego;
+    this.stamina = this.maxStamina_;
+    if (b.vida > 0) this.health.raiseMax(b.vida);
+    this.fogoMul_ = 1 + b.fogo;
+    this.reducao_ = b.reducao;
+    this.critico_ = b.critico;
+    this.respostaOn_ = regras.resposta;
+    this.execucaoLonga_ = regras.execucaoLonga;
+    this.segundaChama_ = regras.segundaChama;
+  }
+  get maxStamina(): number {
+    return this.maxStamina_;
+  }
+  /** Buff temporário em curso (Elixir de Fúria), para atravessar um recálculo da ficha. */
+  get buff(): { mul: number; sec: number } {
+    return { mul: this.buffMul, sec: this.buffTimer };
   }
   /** Queimadura aplicada pelo ember: duração e stacks extra das dádivas (lido pelo CombatDirector). */
   get burnDurationBonus(): number {
@@ -517,7 +576,7 @@ export class HeroCombat {
    * Recebe dano (inimigos, M2.3). i-frames da esquiva anulam (applied=false); bloqueio
    * reduz. `applied` diz se a vida foi tocada (para vinheta/shake/som de dano).
    */
-  takeDamage(amount: number, unblockable = false): { applied: boolean; died: boolean; guardBroken: boolean } {
+  takeDamage(amount: number, unblockable = false): { applied: boolean; died: boolean; guardBroken: boolean; segundaChama?: boolean } {
     if (this.invulnerable || amount <= 0) return { applied: false, died: false, guardBroken: false };
     // Bloqueio efetivo? Inquebrável ignora a guarda. Aparar custa STAMINA (chip); sem stamina,
     // GUARD BREAK: o golpe passa cheio e o herói cambaleia (Tier 3).
@@ -536,9 +595,15 @@ export class HeroCombat {
       }
     }
     const blockMul = blocking ? 0.25 : 1;
-    let dmg = amount * this.damageTakenMul * blockMul;
+    let dmg = amount * this.damageTakenMul * blockMul * (1 - this.reducao_);
     if (this.damageCap_ > 0 && dmg > this.damageCap_) dmg = this.damageCap_; // Revestimento
     this.hitStreak_ = 0; // apanhar zera a Ressonância
+    if (this.segundaChama_ && !this.segundaChamaGasta_ && dmg >= this.health.current) {
+      // Segunda chama: o golpe que mataria deixa a Acendedora com 30% da vida, uma vez por câmara.
+      this.segundaChamaGasta_ = true;
+      this.health.reset(this.health.max * 0.3);
+      return { applied: true, died: false, guardBroken, segundaChama: true };
+    }
     const { died } = this.health.damage(dmg);
     return { applied: true, died, guardBroken };
   }
@@ -582,6 +647,14 @@ export class HeroCombat {
     this.brazierHealFrac_ = 0.4;
     this.resonanceOn_ = false;
     this.hitStreak_ = 0;
+    // RPG: a ficha é aplicada de novo por quem chamou.
+    this.fogoMul_ = 1;
+    this.reducao_ = 0;
+    this.critico_ = 0;
+    this.respostaOn_ = false;
+    this.respostaTimer_ = 0;
+    this.execucaoLonga_ = false;
+    this.segundaChama_ = false;
   }
 
   // --- loop ---
@@ -593,6 +666,7 @@ export class HeroCombat {
     this.regenStamina(deltaSeconds);
     this.regenSpark(deltaSeconds);
     if (this.buffTimer > 0) this.buffTimer = Math.max(0, this.buffTimer - deltaSeconds);
+    if (this.respostaTimer_ > 0) this.respostaTimer_ = Math.max(0, this.respostaTimer_ - deltaSeconds);
 
     // GUARD BREAK (Tier 3): a guarda quebrou (stamina zerou bloqueando). O herói cambaleia:
     // não aceita inputs de combate por um instante (pode andar). A guarda fica caída.

@@ -44,7 +44,8 @@ destravam producao. Detalhamento e roadmap em
   por geracao. Nao ha vilao cosmico; a tragedia e o preco.
 - **O final do slice e o Sacrificio com ciencia:** Cinza, sabendo do custo, escolhe ficar e
   vira a proxima Guardia (ou um corte sobrio que deixa a pergunta). Recusa/Quebra do ciclo ficam
-  `[A DEFINIR]` para expansao.
+  `[A DEFINIR]` para expansao. **Atualizacao (2026-12-30):** a versao RPG propoe tres finais (ficar,
+  subir, repartir) e o nome da Primeira, Alva. Ver [`rpg.md`](rpg.md).
 - **Lore-raiz:** o frio eterno e o estado natural do mundo; a Brasa e a excecao mantida por
   sacrificio. Os mortos selados sao o proprio povo, sepultado na pedra quente; quando a luz
   recua, o escuro os reocupa.
