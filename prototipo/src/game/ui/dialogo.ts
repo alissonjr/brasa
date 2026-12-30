@@ -86,7 +86,10 @@ export function abrirDialogo(inicio: DialogoNo, o: { podeSair?: boolean; aoFalar
           })
         );
         seguir.hidden = no.opcoes.length > 0;
-        (opcoes.querySelector<HTMLElement>("button") ?? seguir).focus({ preventScroll: true });
+        // Mais de uma opção: nenhuma nasce escolhida, senão quem avança a fala no [Espaço] decide sem ler.
+        const alvo = no.opcoes.length > 1 ? opcoes : (opcoes.querySelector<HTMLElement>("button") ?? seguir);
+        if (alvo === opcoes) opcoes.tabIndex = -1;
+        alvo.focus({ preventScroll: true });
       };
       caixa.replaceChildren(
         ...(no.nome ? [el("div", { class: "dlg__quem" }, el("b", { text: no.nome }), ...(no.titulo ? [el("span", { text: no.titulo })] : []))] : []),
@@ -132,7 +135,8 @@ export function abrirDialogo(inicio: DialogoNo, o: { podeSair?: boolean; aoFalar
         if (o.podeSair !== false) fechar();
       } else if (/^[1-9]$/.test(e.key) && bs[Number(e.key) - 1]) bs[Number(e.key) - 1]!.click();
       else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        if (bs.length) bs[(foco + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length]!.focus();
+        if (foco < 0) bs[e.key === "ArrowDown" ? 0 : bs.length - 1]?.focus();
+        else if (bs.length) bs[(foco + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length]!.focus();
       } else if (e.key === " " || e.key === "Enter") {
         if (e.repeat) { /* tecla ainda presa do gesto que abriu a conversa */ }
         else if (foco >= 0) bs[foco]!.click();

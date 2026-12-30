@@ -281,7 +281,11 @@ const CENAS: Record<string, (k: CenaKit) => void> = {
     const { halfX: X, halfZ: Z } = k;
     // Blocos cortados em degraus.
     [[-X + 2.4, 10, 2.6, 1.6, 2.4], [-X + 2.2, 7, 2.2, 1.0, 2.0], [X - 2.4, 9.5, 2.6, 1.3, 3.2], [X - 2.2, -12, 2.4, 1.5, 2.2], [-X + 2.3, -12.5, 2.2, 0.9, 2.6]].forEach(([x, z, w, h, d], i) => {
-      k.caixa(i % 2 ? PEDRA : PEDRA_CLARA, x!, h! / 2, z!, w!, h!, d!, { y: 0.06 * (i - 2) }); k.solido(x!, z!, w!, d!, h!);
+      const giro = { y: 0.06 * (i - 2) };
+      k.caixa(PEDRA, x!, h! * 0.3, z!, w!, h! * 0.6, d!, giro);
+      k.caixa("#8d877a", x! + 0.18 * Math.sign(x!), h! * 0.8, z! - 0.3, w! * 0.66, h! * 0.4, d! * 0.55, giro);
+      for (let c = 0; c < 4; c++) k.caixa("#4a463f", x! - Math.sign(x!) * (w! / 2 + 0.01), h! * 0.3, z! - d! * 0.34 + c * d! * 0.23, 0.04, h! * 0.5, 0.05, giro); // furos de cunha
+      k.solido(x!, z!, w!, d!, h!);
     });
     // Lápides à espera de entrega, em fila; a em branco, sozinha, na luz.
     for (let i = 0; i < 5; i++) lapide(k, X - 2.1, -6 + i * 2.1, -Math.PI / 2, 0.95 + (i % 3) * 0.15);

@@ -586,7 +586,7 @@ export class PauseScreen implements Screen {
       el("h2", { class: "menu-title", text: T.pausado }),
       el("p", { class: "menu-subtitle", text: ctx.objective() }),
       btn(T.retomar, () => ctx.resume(), { variant: "primary", glyph: ICONS.play }),
-      btn(T.fichaTitulo, () => ctx.abrirFicha(), { glyph: ICONS.person }),
+      btn(ctx.fichaPendente() ? T.fichaComPontos : T.fichaTitulo, () => ctx.abrirFicha(), { glyph: ICONS.person }),
       btn(T.cronica, () => ctx.ui.push(new CodexScreen(ctx)), { glyph: ICONS.scroll }),
       btn(T.opcoes, () => ctx.ui.push(new OptionsScreen(ctx)), { glyph: ICONS.gear }),
       btn(

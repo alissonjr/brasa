@@ -16,6 +16,8 @@ export interface HudState {
   objective: string;
   /** Está numa antessala (o selo diz "Antessala N"); falso = "Câmara N". */
   antessala?: boolean;
+  /** Sala esquecida: o selo mostra o nome dela no lugar de "Câmara N/M". */
+  sala?: string;
 }
 
 /** Que tipo de texto a legenda mostra (muda rótulo e tipografia). */
@@ -43,6 +45,7 @@ export class GameHud {
   private readonly inscriptionText: HTMLElement;
   private readonly sceneEl: HTMLElement;
   private captionKind: CaptionKind = "eco";
+  private lastSala = "";
   private captionQuem = ""; // quem fala, quando não é a Primeira
   private captionTimer = 0;
   private sceneTimer = 0;
@@ -189,6 +192,11 @@ export class GameHud {
       this.numEl.append(el("b", { text: String(s.floor + 1) }), el("i", { text: `/${s.total}` }));
       this.depth.setAttribute("aria-label", F(ant ? "antessalaAria" : "camaraAria", { n: s.floor + 1, t: s.total }));
       this.last.floor = s.floor;
+    }
+    if ((s.sala ?? "") !== this.lastSala) {
+      this.lastSala = s.sala ?? "";
+      this.tagEl.textContent = this.lastSala || (ant ? T.antessala : T.camara);
+      this.numEl.style.display = this.lastSala ? "none" : "";
     }
     if (s.objective !== this.last.objective) {
       this.objectiveEl.textContent = s.objective;

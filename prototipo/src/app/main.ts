@@ -402,9 +402,10 @@ async function main(): Promise<void> {
       return F("objVolteLembrado", { nome: lembradoDoAndar(lateral.andar, ficha)?.nome ?? "" });
     }
     if (vela) return T.objVigilia;
+    if (combat.bossActive) return T.objPrimeira;
     if (n > 0) return F("objDerrote", { n });
     if (fragmentTaken) return last ? T.objFosso : T.objAlcapao;
-    return last ? T.objUltimaEstilha : F("objEstilha", { n: fragments });
+    return last ? T.objUltimaEstilha : T.objEstilha;
   };
   // Inventário de poções (cargas; comprado na banca do braseiro, usado com Digit1/Digit2).
   // Persiste na run. Começa com 1 Poção de Recuperação (ensina o recurso).
@@ -1985,7 +1986,7 @@ async function main(): Promise<void> {
     }
     if (hudAcc > 90) {
       hudAcc = 0;
-      gameHud.update({ floor: floorIndex, total: DESCENT.length, objective: descentObjective(), antessala: route.inAntessala });
+      gameHud.update({ floor: floorIndex, total: DESCENT.length, objective: descentObjective(), antessala: route.inAntessala, sala: lateral?.nome });
     }
     if (gameActive && hudAccGame > 90) {
       hudAccGame = 0;
