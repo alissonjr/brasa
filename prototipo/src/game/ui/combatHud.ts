@@ -125,6 +125,11 @@ export class CombatHud {
   private pipCount = 0;
   private reducedFlashes = false;
 
+  private readonly nivelNum = el("b", {});
+  private readonly xpFill = el("i", {});
+  private readonly nivelRow: HTMLElement;
+  private lastNivel = "";
+
   constructor() {
     ensureStyle();
     this.healthFill = el("div", { class: "chud-fill" });
@@ -141,15 +146,28 @@ export class CombatHud {
       this.resoRow.appendChild(mark);
       this.resoMarks.push(mark);
     }
-    this.root = el("div", { class: "combat-hud" }, health, this.staminaBar, this.sparkRow, this.resoRow);
+    const nvLabel = el("span", { text: T.nivelRotulo });
+    this.nivelRow = el("div", { class: "chud-nivel" }, nvLabel, this.nivelNum, el("div", { class: "chud-xp" }, this.xpFill));
+    this.root = el("div", { class: "combat-hud" }, this.nivelRow, health, this.staminaBar, this.sparkRow, this.resoRow);
     this.vignette = el("div", { class: "damage-vignette" });
     this.feedback = el("div", { class: "combat-feedback" });
     this.hint = el("div", { class: "combat-hint" });
     onLanguageChange(() => {
       lifeLabel.textContent = T.vidaRotulo;
+      nvLabel.textContent = T.nivelRotulo;
       sparkLabel.textContent = T.fagulhaRotulo;
       resoLabel.textContent = T.ressonanciaRotulo;
     });
+  }
+
+  /** RPG: nível, experiência (0..1) e se há ponto ou talento por gastar (a linha pulsa). */
+  setNivel(nivel: number, frac: number, porGastar: boolean): void {
+    const k = `${nivel}|${Math.round(frac * 200)}|${porGastar}`;
+    if (k === this.lastNivel) return;
+    this.lastNivel = k;
+    this.nivelNum.textContent = String(nivel);
+    this.xpFill.style.transform = `scaleX(${Math.max(0, Math.min(1, frac))})`;
+    this.nivelRow.classList.toggle("gastar", porGastar);
   }
 
   /** Acessibilidade: desliga as moldura de feedback (mantém só o som). */
@@ -195,6 +213,7 @@ export class CombatHud {
     if (h !== this.lastHealth) {
       this.healthFill.style.transform = `scaleX(${h})`;
       this.lastHealth = h;
+      this.vignette.classList.toggle("baixa", h > 0 && h < 0.3);
     }
     if (s !== this.lastStamina) {
       this.staminaFill.style.transform = `scaleX(${s})`;

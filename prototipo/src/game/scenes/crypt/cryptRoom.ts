@@ -28,7 +28,9 @@ import { mergeStaticByMaterial } from "./staticMerge";
 import { pickLayout } from "./cryptLayouts";
 import { buildFloorScape } from "./cryptDecor";
 import { buildCave } from "./cryptCave";
-import { applyGrade, createAtmosphere, themeFor } from "./cryptTheme";
+import { applyGrade, createAtmosphere, temaLateral, themeFor } from "./cryptTheme";
+import { montarCena } from "./cenas";
+import type { Desvio } from "../../rpg/desvios";
 import { antessalaTheme } from "./antessala/clima";
 import { buildAntessala } from "./antessala";
 import { ANTESSALAS } from "../../content/descida";
@@ -79,6 +81,8 @@ export interface RoomDef {
   boss?: boolean;
   /** Antessala em vez de câmara: planta 12x12 própria, sem inimigos nem altar de estilha. */
   antessala?: boolean;
+  /** Sala esquecida (rpg/desvios.ts): planta, tema e cena próprios; o alçapão volta à antessala. */
+  lateral?: Desvio;
   /** `normal` ou `vigilia` (C5: silêncio ao entrar; os mortos acordam ao colher a estilha). Só tipo por ora (fase R6). */
   mode?: "normal" | "vigilia";
 }
@@ -354,6 +358,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   // PLANTA do andar (forma/dimensoes). A geometria abaixo deriva dela; o dressing por
   // tipo (clusters) se ajusta a HALFX/HALFZ e ao z do altar (AZ).
   const L = pickLayout(def);
+  const SEED = def.lateral ? 20 + def.index : def.index; // sala esquecida: outro sorteio de piso, rocha e entulho
   const HALFX = L.halfX;
   const HALFZ = L.halfZ;
   const AZ = L.altar.z; // z do altar/braseiro (fundo da sala)
@@ -392,7 +397,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     shadowLiveTimer = setTimeout(() => { shadowLiveTimer = null; shadowStatic(); }, ms);
   };
   const readables: Readable[] = []; // pergaminhos/inscricoes/tumulos legiveis ([R] perto)
-  const rng = (i: number) => Math.abs((Math.sin((i + def.index * 100) * 12.9898) * 43758.5453) % 1);
+  const rng = (i: number) => Math.abs((Math.sin((i + SEED * 100) * 12.9898) * 43758.5453) % 1);
 
   // VARIACAO DO DRESSING POR ANDAR: enquanto `dressing` esta ligado (durante o dispatch de
   // clusters), todo placeProp/batch ganha um ESPELHO horizontal (por andar) + jitter de
@@ -543,9 +548,9 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
         toonifyHierarchy(live, toonOpts); // a copia nasce depois do toon da sala: materiais persistentes do kit
         const dir = (o.rotY ?? 0) + Math.PI / 2;
         // tomba: gira ~85 graus em torno de um eixo horizontal e afunda um tico (assenta no chao)
-        Animation.CreateAndStartAnimation("tomba_rot", live, "rotation.x", 60, 16, live.rotation.x, Math.sin(dir) * 1.5, 0);
-        Animation.CreateAndStartAnimation("tomba_rotz", live, "rotation.z", 60, 16, live.rotation.z, Math.cos(dir) * 1.5, 0);
-        Animation.CreateAndStartAnimation("tomba_y", live, "position.y", 60, 16, live.position.y, live.position.y + 0.1, 0);
+        Animation.CreateAndStartAnimation("tomba_rot", live, "rotation.x", 60, 16, live.rotation.x, Math.sin(dir) * 1.5, 2);
+        Animation.CreateAndStartAnimation("tomba_rotz", live, "rotation.z", 60, 16, live.rotation.z, Math.cos(dir) * 1.5, 2);
+        Animation.CreateAndStartAnimation("tomba_y", live, "position.y", 60, 16, live.position.y, live.position.y + 0.1, 2);
         shadowLive(350); // a queda dura 16 quadros a 60 fps (~270 ms): redesenha a sombra uma vez, ja assentada
       },
     });
@@ -650,11 +655,20 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   function makeFlame(pos: Vector3, scale: number, lightInt: number, withLight: boolean): Flame {
     if (!flameBase) {
       const mat = new StandardMaterial("flameMat", scene);
-      mat.emissiveColor = Color3.FromHexString("#ff7a1c");
+      mat.emissiveColor = Color3.White();
       mat.diffuseColor = Color3.Black();
       mat.specularColor = Color3.Black();
       mat.disableLighting = true;
-      const base = MeshBuilder.CreateCylinder("chamas", { diameterTop: 0, diameterBottom: 0.32, height: 0.7, tessellation: 8 }, scene);
+      // Gota de fogo: larga embaixo, ponta fina, do amarelo quente da base ao vermelho da ponta (cor nos vértices).
+      const perfil: [number, number][] = [[0, -0.35], [0.12, -0.31], [0.18, -0.2], [0.17, -0.06], [0.11, 0.12], [0.05, 0.28], [0, 0.44]];
+      const base = MeshBuilder.CreateLathe("chamas", { shape: perfil.map(([r, y]) => new Vector3(r, y, 0)), tessellation: 9, closed: true }, scene);
+      const vp = base.getVerticesData("position")!;
+      const vc: number[] = [];
+      for (let i = 1; i < vp.length; i += 3) {
+        const h = Math.max(0, Math.min(1, (vp[i]! + 0.35) / 0.79));
+        vc.push(1, 0.86 - 0.62 * h, 0.42 * (1 - h) * (1 - h) + 0.04, 1);
+      }
+      base.setVerticesData("color", vc);
       base.material = mat;
       base.isPickable = false;
       base.parent = roomRoot;
@@ -687,7 +701,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   // --- PISO 3D (cryptFloor): lajes reais com juntas fundas, algumas erguidas/afundadas, e a cenografia
   //     de apoio como geometria (ossos, entulho, fendas, musgo, tapete, água rebaixada com ondulação).
   //     Tudo em poucas malhas (laje+detalhes fundidos, água, brasas). A superfície caminhável segue em y=0. ---
-  const floorArt = buildFloorScape(scene, L, def.kind, def.index, P);
+  const floorArt = buildFloorScape(scene, L, def.kind, SEED, P);
   for (const m of floorArt.meshes) { m.parent = roomRoot; track(m); }
   ctx.shadow.addShadowCaster(floorArt.floor); // detalhes em relevo (ossos, entulho, bordas) projetam sombra no piso
   casters.push(floorArt.floor);
@@ -704,10 +718,10 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
 
   // --- CAVERNA em volta do santuario (camera alta): rampa de rocha por fora dos muros baixos ---
   // IDENTIDADE POR ANDAR (cryptTheme): rocha, luz, neblina, etalonagem e particulas pelo INDICE.
-  const THEME = def.antessala ? antessalaTheme(def.index) : themeFor(def.index);
+  const THEME = def.antessala ? antessalaTheme(def.index) : def.lateral ? temaLateral(def.lateral.tema) : themeFor(def.index);
   applyGrade(ctx.pipe, THEME);
   ctx.key.diffuse = Color3.FromHexString(THEME.key.diffuse);
-  const cave = ALTA ? buildCave(scene, { halfX: HALFX, halfZ: HALFZ, seed: def.index + 1, theme: THEME, doorX: 2, altarZ: AZ, layout: L }) : null;
+  const cave = ALTA ? buildCave(scene, { halfX: HALFX, halfZ: HALFZ, seed: SEED + 1, theme: THEME, doorX: 2, altarZ: AZ, layout: L }) : null;
   if (cave && def.antessala) {
     // Antessala (orcamento de 60 draw calls): sem o espelho d'agua da borda, que e so enfeite externo.
     const i = cave.meshes.findIndex((m) => m.name === "caverna_agua");
@@ -1038,10 +1052,6 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
       addPools([{ x: 0, z: zc, r: 6.5 }], "#a01810", 0.14, "warm");
     }
   }
-  // TODAS as pocas da sala numa malha so (1 draw call; antes 1 por grupo). Cor no vertice, alfa por poca.
-  const poolBatch = createLightPoolBatch(scene, poolSpecs, 0.19);
-  poolBatchRef = poolBatch;
-  if (poolBatch) { poolBatch.mesh.parent = roomRoot; track(poolBatch.mesh); }
   // --- CANDELABROS de ferro pendentes do teto: cubo central + braços radiais + aro +
   //     6 grupos de velas acesas + luz quente. Fixtura de verdade, não um ponto de luz. ---
   const chandMat = new StandardMaterial("matCandelabro", scene);
@@ -1092,55 +1102,6 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   // Os clusters referenciam HALFX/HALFZ (paredes) e AZ (z do altar). Calibrados para que a
   // planta quadrada 24x24 (HALFX=HALFZ=12, AZ=9.2) fique IDENTICA a versao anterior; nas
   // demais formas os props seguem as paredes/altar reais em vez de coordenadas fixas.
-  function clusterBanners(count: number): void {
-    if (ALTA) return; // estandartes pendem de parede alta; nos muros baixos nao ha onde pendurar
-    const spots: Spot[] = [
-      { x: -3.8, z: HALFZ - 0.5, y: 1.4, tall: true }, { x: 3.8, z: HALFZ - 0.5, y: 1.4, tall: true },
-      { x: -HALFX + 0.5, z: 2, y: 1.4, rotY: Math.PI / 2, tall: true }, { x: HALFX - 0.5, z: -6, y: 1.4, rotY: -Math.PI / 2, tall: true },
-    ];
-    spots.slice(0, count).forEach((s) => batch("banner", s));
-    batch("wall_deco_a", { x: -4, z: HALFZ - 0.3, tall: true });
-    if (count > 2) batch("wall_deco_a", { x: HALFX - 2, z: -HALFZ + 0.3, tall: true });
-  }
-
-  function clusterMess(): void {
-    // Refeitorio/guarnicao: mesa, banco, cadeiras, suporte de armas, refeicao, espada.
-    placeProp(P.table!, { x: -7.5, z: -3, rotY: 0.3, collider: true });
-    placeProp(P.bench!, { x: -7.5, z: -4.4, rotY: 0.2, collider: true });
-    batch("chair", { x: -6, z: -2.2, rotY: -1.2, collider: true }, true);
-    batch("chair", { x: -8.8, z: -2, rotY: 0.6, collider: true }, true);
-    placeProp(P.weapon_rack!, { x: -2, z: -HALFZ + 0.7, collider: true });
-    placeProp(P.bucket!, { x: -6.6, z: -1.2, rotY: 0.4 });
-    placeProp(P.plate_food_A!, { x: -7.2, z: -3.1, cast: false });
-    placeProp(P.sword_shield!, { x: -3.0, z: -6.5, rotY: -0.6, cast: false });
-  }
-
-  function clusterStorage(keg: boolean): void {
-    // Armazem: barris, caixas, potes (encostados na parede sul, qualquer que seja seu z).
-    const zS = -(HALFZ - 4);
-    batch("barrel", { x: -HALFX + 1.2, z: zS, collider: true }, true);
-    batch("barrel", { x: -HALFX + 2.1, z: zS - 0.4, collider: true }, true);
-    batch("barrel", { x: -HALFX + 1.6, z: zS + 0.8, y: 1.0 }, true);
-    batch("crate", { x: HALFX - 1.4, z: zS + 1, rotY: 0.4, collider: true }, true);
-    batch("crate", { x: HALFX - 1.5, z: zS - 0.5, rotY: -0.3, collider: true }, true);
-    batch("crate", { x: HALFX - 1.4, z: zS + 0.6, y: 1.0, rotY: 0.9 }, true);
-    batch("pots", { x: 7, z: 3, rotY: 0.5 });
-    batch("pots", { x: -3, z: 4, rotY: 1.4 });
-    if (keg) placeProp(P.keg!, { x: -HALFX + 1.1, z: zS + 2, rotY: 0.3, collider: true });
-  }
-
-  function clusterAlchemy(): void {
-    // Estantes + pocoes (parede leste, na faixa entre o centro e o altar).
-    const zb = Math.min(AZ - 3.7, HALFZ - 4.5);
-    placeProp(P.bookcase!, { x: HALFX - 0.7, z: zb, rotY: -Math.PI / 2, collider: true, tall: true });
-    placeProp(P.bookcase!, { x: HALFX - 0.7, z: zb - 3, rotY: -Math.PI / 2, collider: true, tall: true });
-    if (!ALTA) placeProp(P.bookcase!, { x: -HALFX + 0.7, z: zb - 1.5, rotY: Math.PI / 2, collider: true }); // (camera alta: lado da camera, vazio)
-    placeProp(P.shelf_small_candles!, { x: HALFX - 0.7, z: zb + 1.9, rotY: -Math.PI / 2, collider: true, tall: true });
-    placeProp(P.bottle_A_green!, { x: HALFX - 1.0, z: zb + 0.7, cast: false, tall: true });
-    placeProp(P.bottle_B_green!, { x: HALFX - 1.0, z: zb + 0.45, cast: false, tall: true });
-    placeProp(P.bottle_C_brown!, { x: HALFX - 1.0, z: zb + 0.95, cast: false, tall: true });
-  }
-
   function clusterCatacomb(full: boolean): void {
     // Caixoes e tumulos encostados na parede oeste (le a sala como catacumba).
     placeProp(P.coffin!, { x: -HALFX + 1.0, z: 1.4, rotY: Math.PI / 2, collider: true });
@@ -1158,19 +1119,6 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     placeProp(P.shrine_candles!, { x: -5.2, z: AZ + 0.2, rotY: 0.4, collider: true });
     placeProp(P.plaque_candles!, { x: 4.0, z: HALFZ - 0.3, y: 1.6, cast: false, tall: true });
     placeProp(P.lantern_standing!, { x: -(HALFX - 4), z: 2.6 });
-  }
-
-  function clusterTreasure(gold: boolean): void {
-    placeProp(P.chest!, { x: 3, z: AZ - 2.2, rotY: -0.5, collider: true });
-    batch("coins", { x: 3.6, z: AZ - 2.9, rotY: 0.3 });
-    batch("coins", { x: -2.6, z: AZ - 2.0, rotY: 1.1 });
-    if (gold) {
-      // Recompensa do chefe: bau dourado + pilhas de moeda + chave (lado leste do estrado).
-      placeProp(P.chest_gold!, { x: 6.0, z: AZ - 1.0, rotY: -0.5, collider: true });
-      placeProp(P.coin_stack_large!, { x: 6.9, z: AZ - 1.6, rotY: 0.5 });
-      placeProp(P.coin_stack_medium!, { x: 5.2, z: AZ - 1.7, rotY: -0.3 });
-      placeProp(P.key!, { x: 6.2, z: AZ - 2.3, rotY: 0.2 });
-    }
   }
 
   function clusterGrime(density: number): void {
@@ -1289,44 +1237,63 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     placeBreakable(P.pots!, { x: -HALFX + 1.6, z: -5, rotY: 1.1 });
     placeBreakable(P.bottle_A_green!, { x: HALFX - 2.0, z: -8, scale: 1.5 });
     placeBreakable(P.bottle_C_brown!, { x: -HALFX + 2.0, z: -8, scale: 1.5 });
-    // PERGAMINHOS/INSCRICOES legiveis ([R] perto): lore ligada a descida e as estilhas.
-    readables.push({ x: HALFX - 1.8, z: 3.5, text: "Tratado das Acendedoras: \"Desce. Recolhe cada estilha. So no fundo, com todas, a Brasa volta a arder.\"" });
-    readables.push({ x: -HALFX + 1.8, z: 0.0, text: "Inscricao na lapide: \"Aqui jaz a guarda da chama. Foram teu povo, antes do frio.\"" });
-    readables.push({ x: 0, z: AZ - 3.4, text: "Sobre o relicario: \"A estilha nao aquece - lembra. Leva o que o fogo foi ate onde ele pode ser de novo.\"" });
   }
 
   // ANDAR 1 (guarda) e CURADO a mao (sem espelho/jitter): cada coisa num lugar com proposito.
   // Os demais andares variam (dressing on) para nao repetir.
   // Antessala: so a planta e a luz (a mobilia entra em scenes/crypt/antessala, fase R1).
-  dressing = def.kind !== "guarda";
+  dressing = true;
+  const cenaMats = new Map<string, StandardMaterial>();
   switch (def.antessala ? "node" : def.kind) {
     case "node": // antessala vazia: so a planta e a luz do andar (o nome vem no HUD; a mobilia, na fase R1)
       break;
-    case "guarda": // SALA-CRIPTA DE REFERENCIA, curada e SEM amontoado: cada zona numa parede.
-      clusterBanners(3); // estandartes na parede norte (sem pegada no chao)
-      clusterCatacomb(true); // tumulos/caixoes na parede OESTE (catacumba)
-      clusterAlchemy(); // estantes + frascos na parede LESTE (biblioteca)
-      clusterRitual(); // candelabros/relicario/lanterna em volta do altar (norte)
-      clusterTreasure(false); // bau perto do estrado
-      clusterGrime(0.25); // pouquissimo escombro (evita sobrepor as zonas)
-      // (sem clusterMess: a mesa+bancos+cadeiras amontoavam no oeste e batiam na catacumba)
+    default: { // câmara ou sala esquecida: altar e entulho comuns, cenografia composta à mão em cenas.ts
+      clusterRitual();
+      if (def.boss) clusterCatacomb(false);
+      clusterGrime(def.boss ? 0.3 : 0.5);
+      dressing = false; // cada peça da cena fica exatamente onde foi desenhada
+      const cor = (hex: string): StandardMaterial => {
+        let m = cenaMats.get(hex);
+        if (!m) {
+          m = new StandardMaterial("cena_" + hex.slice(1), scene);
+          m.diffuseColor = Color3.FromHexString(hex);
+          m.specularColor = Color3.Black();
+          roomFlatMats.add(m);
+          cenaMats.set(hex, m);
+        }
+        return m;
+      };
+      const por = (m: Mesh, hex: string, x: number, y: number, z: number, rot?: { x?: number; y?: number; z?: number }): void => {
+        m.material = cor(hex);
+        m.position.set(x, y, z);
+        m.rotation.set(rot?.x ?? 0, rot?.y ?? 0, rot?.z ?? 0);
+        m.isPickable = false;
+        m.receiveShadows = true;
+        m.parent = roomRoot;
+        ctx.shadow.addShadowCaster(m);
+        casters.push(m);
+      };
+      montarCena(def.lateral?.id ?? "C" + (def.index + 1), {
+        halfX: HALFX, halfZ: HALFZ, az: AZ, cor,
+        prop: (name, o) => { if (P[name]) placeProp(P[name]!, o); },
+        lote: (name, o, sombra = false) => { if (P[name]) batch(name, o, sombra); },
+        caixa: (hex, x, y, z, w, h, d, rot) => por(MeshBuilder.CreateBox("cena_caixa", { width: w, height: h, depth: d }, scene), hex, x, y, z, rot),
+        cilindro: (hex, x, y, z, h, dt, db, rot, lados = 8) => por(MeshBuilder.CreateCylinder("cena_cil", { height: h, diameterTop: dt, diameterBottom: db, tessellation: lados }, scene), hex, x, y, z, rot),
+        solido: (cx, cz, w, d, h = 1.2) => {
+          const box = MeshBuilder.CreateBox("colisor", { width: w, height: h, depth: d }, scene);
+          box.position.set(cx, h / 2, cz);
+          box.isVisible = false;
+          box.isPickable = false;
+          box.checkCollisions = true;
+          track(box);
+          aggregates.push(new PhysicsAggregate(box, PhysicsShapeType.BOX, { mass: 0 }, scene));
+        },
+        chama: (x, y, z, escala) => { makeFlame(new Vector3(x, y, z), escala, 0, false); },
+        poca: (x, z, r, color, alfa) => { poolSpecs.push({ x, z, r, color, alpha: alfa, base: alfa, mode: "porta", gain: 1 }); },
+        ler: (x, z, text) => { readables.push({ x, z, text }); },
+      });
       break;
-    case "salao": // grande salao: estandartes, banquete, alquimia, ritual leve
-      clusterBanners(4); clusterMess(); clusterAlchemy(); clusterRitual();
-      clusterTreasure(false); clusterGrime(0.4);
-      break;
-    case "cisterna": // cisterna em ruinas: armazem + muitos escombros e ossadas, pouco mobiliario
-      clusterBanners(1); clusterStorage(true); clusterCatacomb(false);
-      clusterTreasure(false); clusterGrime(1.0);
-      break;
-    case "santuario": // santuario: ritual + catacumba + alquimia, reverente
-      clusterBanners(2); clusterRitual(); clusterCatacomb(true); clusterAlchemy();
-      clusterTreasure(false); clusterGrime(0.6);
-      break;
-    case "guardiao": // arena do chefe: catacumba imponente, ritual, tesouro dourado, chao limpo
-      clusterBanners(4); clusterRitual(); clusterCatacomb(true);
-      clusterTreasure(true); clusterGrime(0.3);
-      break;
+    }
   }
   if (!def.antessala) clusterDecay(); // abandono: teias, mofo/vegetacao envelhecida e bichos (varia por andar)
   dressing = false;
@@ -1334,6 +1301,10 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   if (def.kind === "santuario" && !def.antessala) for (const c of floorArt.candles) batch("candle_triple", { x: c.x, z: c.z, scale: 1.15 });
   if (!def.antessala) clusterInteractive(); // cadeiras/vasos interativos (fora do jitter: hitbox = visual)
 
+  // TODAS as pocas da sala numa malha so (1 draw call; antes 1 por grupo). Cor no vertice, alfa por poca.
+  const poolBatch = createLightPoolBatch(scene, poolSpecs, 0.19);
+  poolBatchRef = poolBatch;
+  if (poolBatch) { poolBatch.mesh.parent = roomRoot; track(poolBatch.mesh); }
   // Instancia todo o dressing repetido acumulado (1 draw call por tipo) + colisores.
   flushBatches();
 
@@ -1489,7 +1460,8 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   const WARM_FOG = Color3.FromHexString(THEME.fog.warm);
   const COLD_AMB = Color3.FromHexString(THEME.amb.cold);
   const WARM_AMB = Color3.FromHexString(THEME.amb.warm);
-  const COLD_INTENSITY = THEME.amb.intensity;
+  // A câmara nasce mais escura do que se lê no tema: quem desenha a sala é a luz do fogo e da lanterna.
+  const COLD_INTENSITY = THEME.amb.intensity * (def.antessala ? 0.9 : 0.76);
   // W4: COREOGRAFIA de baixo para cima. A virada frio->quente nao e um lerp uniforme: a luz
   // quente NASCE no chao (braseiro + decalque), SOBE pelas paredes (oferendas + nevoa) e por
   // fim alcanca a abobada (luz ambiente do "ceu"). t e fatiado em tres estagios sobrepostos.
@@ -1526,9 +1498,9 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
       decalMat.emissiveColor.set(decalBaseEmissive.r * g, decalBaseEmissive.g * g, decalBaseEmissive.b * g);
     }
     scene.fogColor = Color3.Lerp(COLD_FOG, WARM_FOG, wallK);
-    ctx.ambient.intensity = COLD_INTENSITY - THEME.amb.warmDrop * vaultK; // a abobada esfria por ultimo
+    ctx.ambient.intensity = COLD_INTENSITY - THEME.amb.warmDrop * 0.7 * vaultK; // a abobada esfria por ultimo
     ctx.ambient.diffuse = Color3.Lerp(COLD_AMB, WARM_AMB, vaultK);
-    ctx.key.intensity = THEME.key.intensity - THEME.key.warmDrop * k;
+    ctx.key.intensity = (THEME.key.intensity - THEME.key.warmDrop * k) * (def.antessala ? 0.9 : 0.8);
     cave?.setLit(k);
     atmosphere?.setLit(k);
     antessala?.setLit(k);
@@ -1750,8 +1722,8 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
       if (open && !beam.isEnabled() && !def.antessala) { // (antessala: a escada já nasce aberta, sem feixe)
         beam.setEnabled(true);
         beam.scaling.y = 0.12;
-        Animation.CreateAndStartAnimation("feixe_in", beam, "scaling.y", 60, 22, 0.12, 1, 0);
-        Animation.CreateAndStartAnimation("feixe_alpha", beamMat, "alpha", 60, 22, 0, 0.18, 0);
+        Animation.CreateAndStartAnimation("feixe_in", beam, "scaling.y", 60, 22, 0.12, 1, 2);
+        Animation.CreateAndStartAnimation("feixe_alpha", beamMat, "alpha", 60, 22, 0, 0.18, 2);
       } else if (!open) {
         beam.setEnabled(false);
       }

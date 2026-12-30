@@ -93,6 +93,11 @@ export class Acendedora {
     this.model.setMantle(id);
   }
 
+  /** RPG: metal da lâmina equipada (cor hex). */
+  setMetal(hex: string): void {
+    this.model.setMetal(hex);
+  }
+
   /** Combate da heroína (lido pelo CombatDirector para detecção de acerto). */
   get combat(): HeroCombat {
     return this.combat_;

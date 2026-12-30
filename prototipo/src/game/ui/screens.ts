@@ -587,6 +587,7 @@ export class PauseScreen implements Screen {
       el("h2", { class: "menu-title", text: T.pausado }),
       el("p", { class: "menu-subtitle", text: ctx.objective() }),
       btn(T.retomar, () => ctx.resume(), { variant: "primary", glyph: ICONS.play }),
+      btn(T.fichaTitulo, () => ctx.abrirFicha(), { glyph: ICONS.person }),
       btn(T.cronica, () => ctx.ui.push(new CodexScreen(ctx)), { glyph: ICONS.scroll }),
       btn(T.opcoes, () => ctx.ui.push(new OptionsScreen(ctx)), { glyph: ICONS.gear }),
       btn(
@@ -612,7 +613,7 @@ export class PauseScreen implements Screen {
 export class VictoryScreen implements Screen {
   readonly element: HTMLElement;
 
-  constructor(ctx: UiContext, runSeconds: number, timed = true) {
+  constructor(ctx: UiContext, runSeconds: number, timed = true, fim?: { titulo: string; linhas: [string, string][] }) {
     // timed=false (descida retomada de save) não entra no leaderboard, só exibe.
     const rank = timed ? submitTime(runSeconds) : -1;
     const times = readLeaderboard(); // top 5 já ordenado (melhor primeiro)
@@ -637,12 +638,13 @@ export class VictoryScreen implements Screen {
 
     this.element = backdrop(
       [
-        el("h2", { class: "menu-title", text: T.brasaReavivada }),
-        el("p", { class: "menu-subtitle", text: T.vitoriaSub }),
+        el("h2", { class: "menu-title", text: fim?.titulo ?? T.brasaReavivada }),
+        el("p", { class: "menu-subtitle", text: fim ? T.final_seu : T.vitoriaSub }),
         el(
           "div",
           { class: "profile-stats" },
-          statRow(T.tempoDaDescida, formatTime(runSeconds))
+          statRow(T.tempoDaDescida, formatTime(runSeconds)),
+          ...(fim?.linhas ?? []).map(([k, v]) => statRow(k, v))
         ),
         el("div", { class: "opt-section", text: T.melhoresTempos }),
         board,
@@ -809,6 +811,7 @@ const ACTION_LABEL: Record<InputAction, () => string> = {
   execute: () => T.acExecutar,
   ultimate: () => T.acUltimate,
   pickup: () => T.acPegar,
+  ficha: () => T.acFicha,
 };
 
 /** Mescla o remapeamento salvo (parcial) sobre o padrão da engine. */

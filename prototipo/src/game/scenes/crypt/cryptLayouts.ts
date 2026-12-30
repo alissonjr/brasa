@@ -193,6 +193,11 @@ export function pickLayout(def: RoomDef): Layout {
     const d = ANTESSALAS[Math.max(0, Math.min(ANTESSALAS.length - 1, def.index))]!;
     return plantaAntessala(rect(def.kind, "antessala", { halfX: d.planta.largura / 2, halfZ: d.planta.profundidade / 2, pillars: [] }), def.index);
   }
+  if (def.lateral) {
+    const { halfX, halfZ, pilares } = def.lateral.planta;
+    const arranjo = { nenhum: () => [], borda: () => pillarsRimmed(halfX, halfZ), colunata: () => pillarsColonnade(halfX, halfZ), floresta: () => pillarsForest(halfX, halfZ) }[pilares];
+    return rect(def.kind, "lateral_" + def.lateral.id, { halfX, halfZ, pillars: arranjo() });
+  }
   switch (def.index) {
     case 0: // abertura: salao quadrado classico (tutorial)
       return rect(def.kind, "quadrado_24", { halfX: 12, halfZ: 12, pillars: pillarsRimmed(12, 12) });

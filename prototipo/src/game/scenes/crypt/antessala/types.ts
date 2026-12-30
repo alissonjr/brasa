@@ -15,7 +15,7 @@ import type { FrascoTipo } from "../../../content/saveData";
  */
 
 /** Tipo de objeto interativo da antessala. */
-export type InteracaoId = "braseiro" | "armario" | "estante" | "bancada" | "mural" | "porta";
+export type InteracaoId = "braseiro" | "armario" | "estante" | "bancada" | "mural" | "porta" | "lembrado";
 
 /** Objeto com que a Acendedora interage (ícone + tecla, sem texto longo). O `main.ts` projeta o marcador e decide o gesto. */
 export interface Interativo {

@@ -233,6 +233,18 @@ export class HeroModel implements CharacterVisual {
   get weaponHand(): TransformNode | null {
     return this.handRNode;
   }
+  private metal = "";
+  /** RPG: cor do metal da lâmina equipada (hex); "" = bronze de fábrica. Pode vir antes de o modelo carregar. */
+  setMetal(hex: string): void {
+    this.metal = hex;
+    this.pintarLamina();
+  }
+  private pintarLamina(): void {
+    if (!this.metal) return;
+    const m = this.swordNode?.getChildMeshes(false).find((x) => x.name === "swordBronze")?.material;
+    if (m instanceof StandardMaterial) m.diffuseColor = Color3.FromHexString(this.metal);
+  }
+
   /** Guarda (some) ou saca (volta) a espada de bronze: a arma capturada a substitui enquanto durar. */
   setBaseSwordVisible(visible: boolean): void {
     this.swordNode?.setEnabled(visible);
@@ -245,6 +257,7 @@ export class HeroModel implements CharacterVisual {
     if (handR) {
       const sword = buildSword(this.scene);
       this.swordNode = sword;
+      this.pintarLamina();
       this.handRNode = handR;
       for (const m of sword.getChildMeshes(false)) if (m.material) swordMats.push(m.material);
       sword.parent = handR;

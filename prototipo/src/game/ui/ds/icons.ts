@@ -6,6 +6,7 @@
 const P = (d: string): string => `<path d="${d}"/>`;
 
 export const ICON_PATHS: Record<string, string> = {
+  speech: P("M4 5h16v11H11l-5 4v-4H4z") + P("M8 9h8M8 12h5"),
   flame: P("M12 3c.8 3.4 5 5.2 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.4-4.8.2 1.8 1 2.8 2 3.2-.4-2.6-.2-5.4.6-8.4z"),
   spark: P("M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"),
   eye: P("M2.5 12C5 7.5 8.3 5.5 12 5.5s7 2 9.5 6.5C19 16.5 15.7 18.5 12 18.5S5 16.5 2.5 12z") + '<circle cx="12" cy="12" r="3"/>',

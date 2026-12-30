@@ -76,6 +76,11 @@ export { RouteState, ROTA, ANDARES, CHAMAS, formatNo, parseNo, stepCommit, resum
 export type { Place, Chama, BraseiroAndar, RouteSave, Commit } from "./run/rota";
 export { Pocoes, POCOES, POCAO_DEF } from "./run/pocoes";
 export type { Pocao, PocoesSave, PocoesRunSave, LegadoSave } from "./run/pocoes";
+export { abrirDialogo } from "./ui/dialogo";
+export type { DialogoNo, DialogoOpcao } from "./ui/dialogo";
+export { abrirFicha } from "./ui/fichaUi";
+export type { AbaFicha } from "./ui/fichaUi";
+export { CorpoLembrado } from "./actors/npc/lembrado";
 export { openArmario } from "./ui/armarioUi";
 export { MuralPlate } from "./ui/muralPlate";
 export type { ArmarioHooks, ArmarioHandle } from "./ui/armarioUi";
@@ -103,3 +108,5 @@ export { DrinkFx } from "./combat/drinkFx";
 export { CombatHud } from "./ui/combatHud";
 export { Onboarding } from "./ui/onboarding";
 export { DamageNumbers } from "./ui/damageNumbers";
+
+export * from "./rpg";

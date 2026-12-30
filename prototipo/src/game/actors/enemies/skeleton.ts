@@ -8,6 +8,7 @@ import { type AttackTuning } from "../../combat/tuning";
 import { HealthBar3D } from "../../combat/healthBar3d";
 import { tellSound, type TellProfile } from "../../combat/combatSound";
 import { GroundTelegraph } from "../../combat/groundTelegraph";
+import { vestirOficio, type Oficio } from "./oficio";
 
 /**
  * CAMADA JOGO (Brasa). Inimigo desperto (bestiario docs/brasa/biblia-bestiario.md). Dois
@@ -24,6 +25,17 @@ type Mode = "approach" | "attacking" | "cooldown" | "dead";
 export type SkeletonKind =
   | "minion" | "warrior" | "rogue" | "heavy" | "antigo" | "sentinela"
   | "demonio" | "brutamonte" | "espreitador" | "conjurador" | "arqueiro";
+
+/** Morto com nome (rpg/bestiario.ts, NOMEADOS): o mesmo tipo, com mais vida, dano e tamanho. */
+export interface NomeadoOpts { id: string; nome: string; titulo: string; vida: number; dano: number; escala: number }
+
+export interface SkeletonOpts {
+  kind?: SkeletonKind;
+  respawns?: boolean;
+  /** Andar 0..6: os mortos do fundo dormiram mais perto da Brasa e aguentam mais. */
+  andar?: number;
+  nomeado?: NomeadoOpts;
+}
 
 /** Como o inimigo se comporta na FSM (ver cabecalho). default: melee. */
 type Behavior = "melee" | "skirmisher" | "ranged";
@@ -72,6 +84,7 @@ interface SkelStats {
 interface HumanoidSpec {
   attack: string; // clipe da UAL do golpe
   tint?: string; // multiplicador de cor (hex) sobre pele e roupa: elites mais quentes/escuras
+  oficio?: Oficio; // o que esta pessoa ainda carrega do trabalho que fazia (oficio.ts)
   eyes?: number; // intensidade do brilho ciano dos olhos (1 = padrao)
 }
 
@@ -90,47 +103,47 @@ const STATS: Record<SkeletonKind, SkelStats> = {
     overhead: { startup: 0.35, active: 0.1, recovery: 0.45, damage: 8, knockback: 0, hitStopFrames: 4 }, damage: 8, guards: false, reward: 3, poise: 12,
   },
   warrior: {
-    model: MORTOS + "morto_guerreiro.glb", humanoid: { attack: "Melee_Hook" }, height: 1.85, hp: 60, moveSpeed: 2.4, attackRange: 2.2, approachUntil: 2.0, cooldownSec: 0.5,
+    model: MORTOS + "morto_guerreiro.glb", humanoid: { attack: "Sword_Regular_A", oficio: "guarda" }, height: 1.85, hp: 60, moveSpeed: 2.4, attackRange: 2.2, approachUntil: 2.0, cooldownSec: 0.5,
     overhead: { startup: 0.6, active: 0.12, recovery: 0.75, damage: 16, knockback: 0, hitStopFrames: 6 }, damage: 16, guards: false, reward: 4, poise: 25,
   },
   rogue: {
-    model: MORTOS + "morto_ladino.glb", humanoid: { attack: "Punch_Jab" }, height: 1.78, hp: 42, moveSpeed: 3.7, attackRange: 2.0, approachUntil: 1.8, cooldownSec: 0.3,
+    model: MORTOS + "morto_ladino.glb", humanoid: { attack: "Punch_Jab", oficio: "batedor" }, height: 1.78, hp: 42, moveSpeed: 3.7, attackRange: 2.0, approachUntil: 1.8, cooldownSec: 0.3,
     overhead: { startup: 0.32, active: 0.08, recovery: 0.42, damage: 11, knockback: 1, hitStopFrames: 5 }, damage: 11, guards: false, reward: 4, tellProfile: "swift", poise: 14,
   },
   // Pesado: guarda de aco com elmo e ESCUDO (silhueta de quem bloqueia). Tinta de aco frio, nunca pele.
   heavy: {
-    model: MORTOS + "morto_sentinela.glb", humanoid: { attack: "Melee_Hook", tint: "#b4bcc6", eyes: 1.3 }, height: 2.3, hp: 130, moveSpeed: 1.5, attackRange: 2.7, approachUntil: 2.3, cooldownSec: 0.85,
+    model: MORTOS + "morto_sentinela.glb", humanoid: { attack: "Sword_Regular_B", tint: "#b4bcc6", eyes: 1.3, oficio: "guarda" }, height: 2.05, hp: 130, moveSpeed: 1.5, attackRange: 2.7, approachUntil: 2.3, cooldownSec: 0.85,
     overhead: { startup: 0.95, active: 0.15, recovery: 0.85, damage: 28, knockback: 3, hitStopFrames: 10 }, damage: 28, guards: true, reward: 8, tellProfile: "heavy", poise: 65, canUnblockable: true,
   },
   // Antigo: morto de profundidade, mais vida e golpe forte. Bestiário §3. Corpo humanoide com
   // couraca de osso velho, elmo fechado e crista alta (le de longe); tinta de osso, ate 1,3x a heroina.
   antigo: {
-    model: MORTOS + "morto_antigo.glb", humanoid: { attack: "Melee_Hook", tint: "#d8d1c2", eyes: 1.5 }, height: 2.3, hp: 95, moveSpeed: 2.2, attackRange: 2.4, approachUntil: 2.1, cooldownSec: 0.6,
+    model: MORTOS + "morto_antigo.glb", humanoid: { attack: "Sword_Regular_B", tint: "#d8d1c2", eyes: 1.5, oficio: "antigo" }, height: 2.1, hp: 95, moveSpeed: 2.2, attackRange: 2.4, approachUntil: 2.1, cooldownSec: 0.6,
     overhead: { startup: 0.7, active: 0.13, recovery: 0.8, damage: 21, knockback: 2, hitStopFrames: 8 }, damage: 21, guards: false, reward: 9, poise: 45,
   },
   // Sentinela: elite pré-chefe, tanque, bloqueia; drop alto. Bestiário §3. Elmo com crista, escudo e
   // ombreiras em osso claro; 1,4x a heroina (era 2,7 m e lia como gigante de carne).
   sentinela: {
-    model: MORTOS + "morto_sentinela.glb", humanoid: { attack: "Melee_Hook", tint: "#e4ded1", eyes: 2.0 }, height: 2.5, hp: 200, moveSpeed: 1.7, attackRange: 2.9, approachUntil: 2.5, cooldownSec: 0.8,
+    model: MORTOS + "morto_sentinela.glb", humanoid: { attack: "Sword_Regular_B", tint: "#e4ded1", eyes: 2.0, oficio: "guarda" }, height: 2.25, hp: 200, moveSpeed: 1.7, attackRange: 2.9, approachUntil: 2.5, cooldownSec: 0.8,
     overhead: { startup: 0.85, active: 0.15, recovery: 0.85, damage: 32, knockback: 4, hitStopFrames: 12 }, damage: 32, guards: true, reward: 20, tellProfile: "heavy", poise: 95, canUnblockable: true,
   },
 
-  // --- Monstros Quaternius (Ultimate Monsters, CC0): variedade de silhueta + COMPORTAMENTO ---
-  // Demonio: melee agressivo de meia-distancia, rapido, dano medio (pressao constante).
+  // --- Oficios do reino: o mesmo povo, reconhecivel pelo que carrega (oficio.ts) ---
+  // Carvoeiro (id `demonio`, historico): pele de carvao e cesto de brasas nas costas; pressao constante.
   demonio: {
-    model: "/models/quaternius_monsters/demon.glb", monsterSat: -88, monsterTint: "#8d8894", height: 1.95, hp: 70, moveSpeed: 3.0, attackRange: 2.1, approachUntil: 1.9, cooldownSec: 0.45,
+    model: MORTOS + "morto_guerreiro.glb", humanoid: { attack: "Melee_Hook", tint: "#5c4a40", eyes: 1.2, oficio: "carvoeiro" }, height: 1.88, hp: 70, moveSpeed: 3.0, attackRange: 2.1, approachUntil: 1.9, cooldownSec: 0.45,
     overhead: { startup: 0.4, active: 0.1, recovery: 0.5, damage: 16, knockback: 2, hitStopFrames: 6 }, damage: 16, guards: false, reward: 6,
     behavior: "melee", faceOffset: 0, poise: 25,
   },
-  // Brutamonte: tanque lento e ENORME, golpe pesado lento de ler, bloqueia leve frontal.
+  // Carregador (id `brutamonte`): enorme, com a ultima carga amarrada nas costas; golpe lento de ler.
   brutamonte: {
-    model: "/models/quaternius_monsters/yeti.glb", monsterExposure: 0.5, monsterSat: -85, monsterTint: "#9aa6b2", height: 2.5, hp: 150, moveSpeed: 1.6, attackRange: 2.8, approachUntil: 2.4, cooldownSec: 0.8,
+    model: MORTOS + "morto_aldeao.glb", humanoid: { attack: "Punch_Cross", tint: "#b9a58c", eyes: 1.4, oficio: "carregador" }, height: 2.35, hp: 150, moveSpeed: 1.6, attackRange: 2.8, approachUntil: 2.4, cooldownSec: 0.8,
     overhead: { startup: 0.9, active: 0.15, recovery: 0.8, damage: 30, knockback: 4, hitStopFrames: 11 }, damage: 30, guards: true, reward: 12,
     behavior: "melee", faceOffset: 0, tellProfile: "heavy", poise: 75, canUnblockable: true,
   },
-  // Espreitador: veloz, golpeia e RECUA (hit-and-run). Pune quem persegue cegamente.
+  // Mensageira (id `espreitador`): veloz, golpeia e RECUA. Bolsa e tira de pano vermelho que corre atras.
   espreitador: {
-    model: "/models/quaternius_monsters/ninja.glb", height: 1.8, hp: 40, moveSpeed: 4.2, attackRange: 2.0, approachUntil: 1.7, cooldownSec: 0.55,
+    model: MORTOS + "morto_ladino.glb", humanoid: { attack: "Punch_Jab", tint: "#8f7f86", eyes: 1.3, oficio: "mensageira" }, height: 1.68, hp: 40, moveSpeed: 4.2, attackRange: 2.0, approachUntil: 1.7, cooldownSec: 0.55,
     overhead: { startup: 0.28, active: 0.08, recovery: 0.35, damage: 12, knockback: 1, hitStopFrames: 5 }, damage: 12, guards: false, reward: 6,
     behavior: "skirmisher", faceOffset: 0, tellProfile: "swift", poise: 14,
   },
@@ -138,7 +151,7 @@ const STATS: Record<SkeletonKind, SkelStats> = {
   // Projetil JUSTO (design de bullet legivel): antecipacao longa (cast 0.95s), tiro LENTO
   // (esquivavel a pe ou com a esquiva) e cadencia espacada (cooldown 1.8s) para nao saturar.
   conjurador: {
-    model: MORTOS + "morto_conjurador.glb", humanoid: { attack: "Spell_Simple_Shoot", eyes: 1.2 }, height: 1.95, hp: 70, moveSpeed: 1.8, attackRange: 11, approachUntil: 9, cooldownSec: 1.8,
+    model: MORTOS + "morto_conjurador.glb", humanoid: { attack: "Spell_Simple_Shoot", eyes: 1.2, oficio: "rezador" }, height: 1.95, hp: 70, moveSpeed: 1.8, attackRange: 11, approachUntil: 9, cooldownSec: 1.8,
     overhead: { startup: 0.95, active: 0.12, recovery: 0.7, damage: 14, knockback: 1, hitStopFrames: 6 }, damage: 14, guards: false, reward: 10,
     // Humanoide Quaternius (corpo UBC + roupa de camponesa): olha para +Z, sem faceOffset.
     behavior: "ranged", projectileSpeed: 6.5, faceOffset: 0, tellProfile: "cast", poise: 18,
@@ -147,7 +160,7 @@ const STATS: Record<SkeletonKind, SkelStats> = {
   // projétil lento esquivável do CombatDirector). Sem guarda, HP/poise baixos: força o
   // jogador a fechar distância e usar a cobertura dos pilares (bíblia-bestiário 3.3).
   arqueiro: {
-    model: MORTOS + "morto_ladino.glb", humanoid: { attack: "OverhandThrow", tint: "#a9bfc4" }, height: 1.78, hp: 38, moveSpeed: 3.0, attackRange: 10, approachUntil: 8, cooldownSec: 1.5,
+    model: MORTOS + "morto_ladino.glb", humanoid: { attack: "OverhandThrow", tint: "#a9bfc4", oficio: "vigia" }, height: 1.78, hp: 38, moveSpeed: 3.0, attackRange: 10, approachUntil: 8, cooldownSec: 1.5,
     overhead: { startup: 0.9, active: 0.1, recovery: 0.6, damage: 12, knockback: 1, hitStopFrames: 5 }, damage: 12, guards: false, reward: 8,
     behavior: "ranged", projectileSpeed: 8.5, faceOffset: 0, tellProfile: "cast", poise: 14,
   },
@@ -162,7 +175,8 @@ const UNBLOCKABLE_CHANCE = 0.4; // chance de a investida de um tipo pesado ser i
 // Coleira: distância máx. do ponto de spawn. Sem corpo físico, os que RECUAM (ranged/
 // skirmisher) atravessariam a parede e ficariam inalcançáveis -> a sala nunca "limparia"
 // (soft-lock que travava chegar ao altar). Mantém todo morto dentro da área jogável.
-const MAX_LEASH = 11;
+// Com as ondas nascendo na borda de salas de 36 a 48 m, quem prende é o terreno (`bounds`); a coleira é só rede de segurança.
+const MAX_LEASH = 60;
 // EMERGÊNCIA: o morto NÃO surge do nada. Nasce enterrado (abaixo do piso) e SOBE rasgando o
 // chão enquanto toca a animação de despertar, dentro da janela de "despertar" do diretor
 // (wake ~0.9 s). Some o "pop-in" e ancora a chegada no mundo (eles vinham do solo).
@@ -224,13 +238,27 @@ export class Skeleton implements CombatTarget {
   private bounds: EnemyBounds | null = null; // terreno andavel (mantem o inimigo alcancavel)
 
   private readonly kind_: SkeletonKind;
+  readonly nomeado: NomeadoOpts | null;
+  get kind(): SkeletonKind {
+    return this.kind_;
+  }
 
   /** opts.kind: tipo do morto (default warrior). opts.respawns: renasce (treino) ou fica caido (descida). */
-  constructor(scene: Scene, spawn: Vector3, opts?: { kind?: SkeletonKind; respawns?: boolean }) {
+  constructor(scene: Scene, spawn: Vector3, opts?: SkeletonOpts) {
     this.scene = scene;
     this.base = spawn.clone();
     this.kind_ = opts?.kind ?? "warrior";
-    this.stats = STATS[this.kind_];
+    this.nomeado = opts?.nomeado ?? null;
+    const base = STATS[this.kind_];
+    const andar = opts?.andar ?? 0;
+    const n = this.nomeado;
+    this.stats = {
+      ...base,
+      height: base.height * (n?.escala ?? 1),
+      hp: Math.round(base.hp * (1 + 0.09 * andar) * (n?.vida ?? 1)),
+      damage: Math.round(base.damage * (1 + 0.05 * andar) * (n?.dano ?? 1)),
+      poise: base.poise * (n ? 1.4 : 1),
+    };
     this.health = new Health(this.stats.hp);
     this.poise = this.stats.poise;
     this.respawns = opts?.respawns ?? true;
@@ -461,6 +489,7 @@ export class Skeleton implements CombatTarget {
       };
     }
 
+    if (hum?.oficio) vestirOficio(this.scene, model, hum.oficio, this.nomeado !== null);
     this.hpBar = new HealthBar3D(this.scene, rootNode, this.stats.height * 1.08);
     this.loaded = true;
     // Despertar: toca a animação de levantar (se o modelo tiver) enquanto sobe; senão, idle.

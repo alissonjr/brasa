@@ -43,6 +43,7 @@ export class GameHud {
   private readonly inscriptionText: HTMLElement;
   private readonly sceneEl: HTMLElement;
   private captionKind: CaptionKind = "eco";
+  private captionQuem = ""; // quem fala, quando não é a Primeira
   private captionTimer = 0;
   private sceneTimer = 0;
   private links: HTMLElement[] = [];
@@ -77,7 +78,7 @@ export class GameHud {
     onLanguageChange(() => {
       this.tagEl.textContent = this.last.antessala ? T.antessala : T.camara;
       this.inscriptionTag.textContent = T.legendaInscricao;
-      this.captionTag.textContent = CAPTION_LABEL[this.captionKind]();
+      this.captionTag.textContent = this.captionQuem || CAPTION_LABEL[this.captionKind]();
       this.last.floor = -1; // refaz o rótulo acessível
       this.last.objective = "";
     });
@@ -88,11 +89,12 @@ export class GameHud {
   }
 
   /** Legenda transitória (eco, fala, leitura). Substitui a anterior; some sozinha. */
-  say(kind: CaptionKind, text: string, holdMs: number): void {
+  say(kind: CaptionKind, text: string, holdMs: number, quem = ""): void {
     window.clearTimeout(this.captionTimer);
     this.captionKind = kind;
     this.caption.dataset.kind = kind;
-    this.captionTag.textContent = CAPTION_LABEL[kind]();
+    this.captionQuem = quem;
+    this.captionTag.textContent = quem || CAPTION_LABEL[kind]();
     this.captionText.textContent = text;
     this.caption.classList.toggle("on", text.length > 0);
     this.captionTimer = window.setTimeout(() => this.caption.classList.remove("on"), holdMs);
