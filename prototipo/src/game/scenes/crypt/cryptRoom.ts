@@ -898,6 +898,21 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     ctx.shadow.addShadowCaster(m);
     casters.push(m);
   };
+  // O tampo deixa de ser uma laje lisa: lajotas encaixadas de tons vizinhos, uma ou outra afundada ou solta.
+  {
+    const base = daisMat.diffuseColor;
+    const tons = [0.86, 1.0, 1.12, 0.94].map((f, i) => { const m = new StandardMaterial("matEstradoLaje" + i, scene); m.diffuseColor = base.scale(f); m.specularColor = Color3.Black(); roomFlatMats.add(m); return m; });
+    const cols = Math.round(W / 1.34), lin = 3, lw = W / cols, ld = 4.5 / lin;
+    for (let i = 0; i < cols; i++) for (let j = 0; j < lin; j++) {
+      const hsh = Math.abs(Math.sin((i * 7.13 + j * 3.71 + def.index * 1.9) * 12.9898) * 43758.5453) % 1;
+      if (hsh < 0.1) continue; // lajota que falta: aparece a base
+      const m = MeshBuilder.CreateBox("estrado_lajota_tampo", { width: lw - 0.07, height: 0.05, depth: ld - 0.07 }, scene);
+      m.position.set(-W / 2 + lw * (i + 0.5) + (hsh - 0.5) * 0.03, 0.9 + (hsh > 0.9 ? 0.035 : 0.012), AZ - 2.25 + ld * (j + 0.5));
+      m.rotation.set(hsh > 0.9 ? 0.03 : 0, (hsh - 0.5) * 0.03, 0);
+      m.material = tons[Math.floor(hsh * 3.99)]!;
+      m.receiveShadows = true; m.isPickable = false; m.parent = roomRoot;
+    }
+  }
   const forma = def.boss ? 4 : def.lateral ? (def.lateral.id.length + def.index) % 4 : def.index % 4;
   if (forma === 0) {
     // Marcos baixos nos quatro cantos, um deles partido.
@@ -1356,6 +1371,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
       };
       montarCena(def.lateral?.id ?? "C" + (def.index + 1), {
         halfX: HALFX, halfZ: HALFZ, az: AZ, cor,
+        pilares: L.pillars, tochas: L.torches,
         prop: (name, o) => { if (P[name]) placeProp(P[name]!, o); },
         lote: (name, o, sombra = false) => { if (P[name]) batch(name, o, sombra); },
         caixa: (hex, x, y, z, w, h, d, rot) => por(MeshBuilder.CreateBox("cena_caixa", { width: w, height: h, depth: d }, scene), hex, x, y, z, rot),
