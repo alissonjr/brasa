@@ -260,8 +260,7 @@ export class MainMenuScreen implements Screen {
       "div",
       { class: "title-cine-head" },
       el("h1", { class: "title-cine-name", text: T.title }),
-      el("p", { class: "title-cine-sub", text: T.subtitle }),
-      el("div", { class: "ds-divider title-cine-div" }, el("i"))
+      el("p", { class: "title-cine-sub", text: T.subtitle })
     );
 
     // CTA iluminado: Continuar quando há autosave; senão, Nova Descida.

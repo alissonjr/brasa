@@ -9,7 +9,7 @@ import { T, onLanguageChange } from "./strings";
 const CSS = `
 .mute-btn { position: fixed; right: 16px; bottom: 16px; z-index: 80; width: 40px; height: 40px;
   display: grid; place-items: center; cursor: pointer; border-radius: 50%;
-  background: rgba(10,13,19,0.86); border: 1px solid var(--gold-700); color: var(--gold-200);
+  background: rgba(15, 12, 10,0.86); border: 1px solid var(--gold-700); color: var(--gold-200);
   box-shadow: var(--shadow-2); transition: color var(--dur-fast), border-color var(--dur-fast); }
 .mute-btn:hover, .mute-btn:focus-visible { color: var(--gold-100); border-color: var(--gold-400); outline: none; }
 .mute-btn.is-muted { color: var(--text-lo); border-color: var(--ink-600); }
