@@ -1,4 +1,4 @@
-import { Color3, Mesh, StandardMaterial, TransformNode, VertexData } from "@babylonjs/core";
+import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, VertexData } from "@babylonjs/core";
 import type { Scene } from "@babylonjs/core";
 
 /**
@@ -44,15 +44,33 @@ function buildFan(scene: Scene, name: string): Mesh {
   return m;
 }
 
+/** Contornos além do leque: o círculo do pisão e a faixa da investida (comprimento 1, em +z). */
+export type FormaTelegrafo = "leque" | "circulo" | "faixa";
+const LARGURA_FAIXA = 1.9;
+function buildForma(scene: Scene, forma: FormaTelegrafo, name: string): Mesh {
+  if (forma === "leque") return buildFan(scene, name);
+  const m = forma === "circulo" ? MeshBuilder.CreateDisc(name, { radius: 1, tessellation: 32 }, scene) : MeshBuilder.CreatePlane(name, { width: LARGURA_FAIXA, height: 1 }, scene);
+  if (forma === "faixa") m.position.y = 0.5;
+  m.rotation.x = Math.PI / 2;
+  m.bakeCurrentTransformIntoVertices();
+  if (forma === "faixa") m.position.set(0, 0, 0);
+  m.isPickable = false;
+  m.metadata = { noOutline: true };
+  return m;
+}
+
 export class GroundTelegraph {
   private readonly node: TransformNode;
-  private readonly base: Mesh;
-  private readonly fill: Mesh;
-  private readonly range: number;
+  private base: Mesh;
+  private fill: Mesh;
+  private range: number;
+  private forma: FormaTelegrafo = "leque";
+  private readonly alcance: number;
   private shown = false;
 
   constructor(private readonly scene: Scene, range: number) {
     this.range = range;
+    this.alcance = range;
     let set = mats.get(scene);
     if (!set) {
       set = { normal: material(scene, "#ff5a2a", "telegrafo_mat"), unblock: material(scene, "#ffe2a0", "telegrafo_inq_mat") };
@@ -75,11 +93,12 @@ export class GroundTelegraph {
    * Atualiza o leque. `phase`/`progress` do AttackState do inimigo; `dirX/dirZ` = direção travada
    * do golpe; `x,y,z` = pé do inimigo. Fora de startup/active o leque some.
    */
-  update(phase: string, progress: number, x: number, y: number, z: number, dirX: number, dirZ: number, unblockable: boolean): void {
+  update(phase: string, progress: number, x: number, y: number, z: number, dirX: number, dirZ: number, unblockable: boolean, forma: FormaTelegrafo = "leque", tamanho = this.alcance): void {
     if (phase !== "startup" && phase !== "active") {
       if (this.shown) { this.node.setEnabled(false); this.shown = false; }
       return;
     }
+    if (forma !== this.forma || tamanho !== this.range) this.trocar(forma, tamanho);
     if (!this.shown) { this.node.setEnabled(true); this.shown = true; }
     const set = mats.get(this.scene)!;
     const mat = unblockable ? set.unblock : set.normal;
@@ -90,12 +109,26 @@ export class GroundTelegraph {
     if (phase === "startup") {
       // O preenchimento cresce do centro até o alcance: quando encosta na borda, o golpe sai.
       const r = Math.max(0.15, progress) * this.range;
-      this.fill.scaling.set(r, 1, r);
-      this.fill.visibility = 0.22 + 0.3 * progress;
+      this.fill.scaling.set(forma === "faixa" ? 1 : r, 1, r);
+      this.fill.visibility = forma === "circulo" ? 0.12 + 0.18 * progress : 0.22 + 0.3 * progress; // o círculo é grande: não pode apagar o piso
     } else {
-      this.fill.scaling.set(this.range, 1, this.range);
-      this.fill.visibility = 0.75;
+      this.fill.scaling.set(forma === "faixa" ? 1 : this.range, 1, this.range);
+      this.fill.visibility = forma === "circulo" ? 0.42 : 0.75;
     }
+  }
+
+  private trocar(forma: FormaTelegrafo, tamanho: number): void {
+    if (forma !== this.forma) {
+      this.base.dispose(false, false);
+      this.fill.dispose(false, false);
+      this.base = buildForma(this.scene, forma, "telegrafo_base");
+      this.fill = buildForma(this.scene, forma, "telegrafo_fill");
+      this.base.parent = this.fill.parent = this.node;
+      this.base.visibility = 0.14;
+    }
+    this.forma = forma;
+    this.range = tamanho;
+    this.base.scaling.set(forma === "faixa" ? 1 : tamanho, 1, tamanho);
   }
 
   hide(): void {

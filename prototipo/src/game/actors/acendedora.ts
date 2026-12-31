@@ -37,6 +37,8 @@ export class Acendedora {
   private readonly combat_: HeroCombat;
   private readonly scene: Scene;
   private readonly aimQuat = new Quaternion();
+  private readonly intent = new Vector3();
+  private intentLen = 0;
   private readonly aimTarget = new Vector3(); // alvo de mira (lock-on / soft-target)
   private hasAim = false;
   private readonly spark: PointLight;
@@ -113,6 +115,20 @@ export class Acendedora {
     if (pos) this.aimTarget.set(pos.x, pos.y, pos.z);
   }
 
+  /** Para onde quem joga aponta: a direção pedida no movimento ou, parada, para onde a heroína já olha. */
+  getIntent(out: Vector3): Vector3 {
+    return this.intentLen > 0 ? out.copyFrom(this.intent) : this.getFacing(out);
+  }
+  private guardarIntento(input: InputSource, camera: ThirdPersonCamera): void {
+    this.intent.set(input.strafe, 0, input.forward);
+    this.intentLen = this.intent.length();
+    if (this.intentLen < 0.1) { this.intentLen = 0; return; }
+    camera.getYawOrientation(this.lungeQuat);
+    this.intent.rotateByQuaternionToRef(this.lungeQuat, this.intent);
+    this.intent.y = 0;
+    this.intent.normalize();
+  }
+
   /** Direção horizontal que a heroína encara (forward do modelo). Usado para defesa frontal. */
   getFacing(out: Vector3): Vector3 {
     this.model.root.getDirectionToRef(FORWARD, out);
@@ -174,6 +190,7 @@ export class Acendedora {
       this.spark.position.set(0, 0.05, 0);
       this.sparkOnHand = true;
     }
+    this.guardarIntento(input, camera);
     this.combat_.update(deltaSeconds, input);
     // Animação dominante a partir do estado de combate (bloqueio > esquiva > golpe > idle).
     // Reação de dano: só quando a vida cai e a heroína não está guardando, esquivando ou comprometida num golpe.
@@ -207,12 +224,12 @@ export class Acendedora {
     this.model.setAction(action, withSync ? this.combat_.clipSync : null, timeScale);
     this.model.setDrink(this.combat_.drinkInfo);
     this.model.setFury(this.combat_.buffActive);
-    // Durante a ANTECIPAÇÃO do golpe, encara para onde a câmera olha (a mira). Parado, o
+    // Durante a ANTECIPAÇÃO do golpe, encara o alvo escolhido ou a direção pedida. Parado, o
     // controller só gira o modelo na direção do movimento, então a hitbox (à frente do
     // modelo) apontaria para a última direção andada e o golpe de frente erraria. Re-mira a
     // cada golpe do combo e trava ao ficar ativo; durante o ataque o ator não anda
     // (FROZEN_INPUT), logo o syncVisual do controller não sobrescreve.
-    const wantsAim = this.combat_.aiming || this.combat_.casting;
+    const wantsAim = this.combat_.aiming || this.combat_.casting || this.combat_.isBlocking;
     if (this.hasAim && wantsAim) {
       // LOCK-ON / SOFT-TARGET: durante a antecipação do golpe/ember, encara o alvo escolhido
       // (não o yaw da câmera). Faz a hitbox frontal cair sobre o inimigo certo na turba.
@@ -226,10 +243,10 @@ export class Acendedora {
         else root.rotationQuaternion = this.aimQuat.clone();
       }
     } else if (this.combat_.aiming || this.combat_.isBlocking) {
-      // Mira do golpe E do BLOQUEIO: encara para onde a câmera olha (aponta o escudo na
-      // ameaça). Sem isso o herói bloqueia para a última direção andada e a defesa frontal
-      // contra projétil não funcionaria.
-      camera.getYawOrientation(this.aimQuat);
+      // Sem alvo ao alcance: o golpe e a guarda vão para onde o movimento aponta. Com a câmera alta,
+      // mirar pelo yaw da câmera fazia errar quem estivesse ao lado ou atrás da heroína.
+      const f = this.getIntent(this.lungeFacing);
+      Quaternion.FromEulerAnglesToRef(0, Math.atan2(f.x, f.z), 0, this.aimQuat);
       const root = this.model.root;
       if (root.rotationQuaternion) root.rotationQuaternion.copyFrom(this.aimQuat);
       else root.rotationQuaternion = this.aimQuat.clone();

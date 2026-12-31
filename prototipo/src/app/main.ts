@@ -76,6 +76,7 @@ import {
   Falas,
   playObjeto,
   VOZES,
+  TURNOS,
   type SalaId,
   CombatHud,
   Onboarding,
@@ -365,6 +366,7 @@ async function main(): Promise<void> {
   let stepPy = 0;
   let stepPz = 0;
   let passageOpen = false;
+  let alcapaoArmado = true; // o alçapão abriu debaixo dela: só leva quem sair e voltar, ou tocar [R]
   // NARRATIVA (W8): a Acendedora desce o poço para reacender a GRANDE BRASA no fundo. Cada
   // câmara guarda uma ESTILHA de Brasa (no relicário/altar) que os mortos velam; recuperá-la
   // (limpar a sala + tocar o relicário) libera a descida. Só no FUNDO (andar final), com as
@@ -501,11 +503,11 @@ async function main(): Promise<void> {
   };
   // Enche a barra causando dano (combat:hit) e apanhando (hero:hit).
   platform.events.on<{ damage: number }>("combat:hit", ({ damage }) => {
-    brasaMeter = Math.min(100, brasaMeter + (damage ?? 8) * 0.7 * (ficha.tem("erupcao_faminta") ? 1.5 : 1));
+    brasaMeter = Math.min(100, brasaMeter + (damage ?? 8) * 0.2 * (ficha.tem("erupcao_faminta") ? 1.5 : 1));
     updateBrasaHud();
   });
   platform.events.on("hero:hit", () => {
-    brasaMeter = Math.min(100, brasaMeter + 7);
+    brasaMeter = Math.min(100, brasaMeter + 4);
     updateBrasaHud();
   });
 
@@ -723,6 +725,7 @@ async function main(): Promise<void> {
   let sorte = mulberry32(1); // posições determinísticas por (semente da run + andar)
   /** Prepara os grupos de uma câmara e põe de pé quem já espera acordado. */
   const comporFormacao = (gs: Grupo[], andar: number): void => {
+    combat.setTurnos(TURNOS(andar));
     sorte = mulberry32(runSeed + andar * 1009 + (lateral ? 501 : 0));
     formacao = new Formacao(gs);
     // O morto com nome é o último do tipo dele a acordar, e só até ouvir o nome uma vez.
@@ -808,6 +811,24 @@ async function main(): Promise<void> {
     if (def.boss) {
       // Andar do Guardião: 1 contra 1 na arena (surge à frente do altar).
       currentBoss = combat.addBoss(new Vector3(anchor.x, 0, anchor.z + 4));
+      const primeira = currentBoss;
+      // Quem abriu as salas esquecidas chega mais forte: ela responde à altura.
+      const vidaDela = Math.round(primeira.health.max * (1 + 0.07 * Math.max(0, ficha.nivel - 7)));
+      primeira.health.setMax(vidaDela);
+      primeira.health.reset();
+      primeira.aoMudarFase = (f) => {
+        // A cada terço, ela chama quem ainda a serve: as que desceram antes, sem nome e sem luz.
+        playGuardianVoice("rugido");
+        gameHud.say("voz", f === 2 ? T.falaGuardiaoF2 : T.falaGuardiaoF3, 4200, ficha.sabeONome ? NOME_DA_PRIMEIRA : undefined);
+        combat.setTurnos(1);
+        const b = room.enemyBounds;
+        const quem = f === 2 ? (["rogue", "rogue"] as const) : (["espreitador", "minion", "minion"] as const);
+        quem.forEach((kind, k) => {
+          const e = combat.addSkeleton(new Vector3(k % 2 ? b.maxX - 2 : b.minX + 2, 0, anchor.z + (k > 1 ? -6 : 1)), { kind, respawns: false, andar: i });
+          darVoz(e);
+        });
+        playStir(quem.length);
+      };
       currentBoss.bindArena(room.arena); // a arena reage à gangorra de luz da Brasa
       platform.events.emit("crypt:floor", { index: i, kind: def.kind });
       console.log(`[descida] andar ${i + 1}/${DESCENT.length} (${def.kind}): GUARDIÃO`);
@@ -931,7 +952,7 @@ async function main(): Promise<void> {
     const g = ficha.ganharXp(base);
     if (g.niveis === 0) return;
     gameHud.toast(F("subiuNivel", { n: ficha.nivel, k: teclaFicha() }), 4200);
-    hero.combat.healByMax(0.25);
+    hero.combat.healByMax(0.1);
     playStinger("fagulha");
   };
   const entregar = (id: string): void => {
@@ -1364,6 +1385,7 @@ async function main(): Promise<void> {
   };
 
   /** Chamado no loop: desce quando a sala está limpa e a Acendedora alcança o braseiro. */
+  let descerSolto = false;
   const tryDescend = (): void => {
     if (descending || descentDone || defeated || !currentRoom) return;
     if (!passageOpen) return; // só desce depois de acender a Brasa
@@ -1372,12 +1394,26 @@ async function main(): Promise<void> {
     const hz = hero.position.z;
     const onHatch = Math.hypot(hx - ex.x, hz - ex.z) <= ex.radius;
     if (route.inAntessala) return; // a saída da antessala é a porta de pedra (`updateAntessala`)
+    if (!onHatch) alcapaoArmado = true;
+    else if (!alcapaoArmado) {
+      // A estilha fica logo acima do alçapão: sem isto, colhê-la já descia, antes de se ler o que ela diz.
+      promptEl.textContent = F("gestoDescer", { k: keyText("interact") });
+      if (!input.isHeld("interact")) descerSolto = true;
+      else if (descerSolto) { descerSolto = false; alcapaoArmado = true; }
+      else return;
+      if (!alcapaoArmado) return;
+    }
     if (onHatch) void advance(); // câmara: pisar no alçapão basta (escada em caracol para a antessala seguinte)
   };
 
   // Acender a Brasa: roda TODO frame (não no throttle do HUD) para canalização/virada suaves.
   // Fase 1: limpa a sala -> canaliza segurando [R] perto do altar (channelT). Fase 2: vira a
   // luz de fria a quente (lightT) e abre o alçapão (passageOpen).
+  // O estrado barra a heroína a quase 4 m do braseiro: encostar na frente dele também conta.
+  const juntoDoBraseiro = (b: { x: number; z: number }): boolean => {
+    const p = hero.position;
+    return Math.hypot(p.x - b.x, p.z - b.z) <= 3.4 || (!!currentRoom && Math.abs(p.x - b.x) <= 3.4 && p.z >= currentRoom.enemyBounds.maxZ - 0.75);
+  };
   const updateIgnite = (dtSec: number): void => {
     if (route.inAntessala) return; // na antessala a barra de canalização é do braseiro (`updateAntessala`)
     // Confronto do Guardião: canalizar a Brasa central (segurar [R] no altar) reacende a
@@ -1385,7 +1421,7 @@ async function main(): Promise<void> {
     // chefe só "limpa" quando ele cai, então isto roda antes do fluxo normal.
     if (currentBoss && combat.bossActive && !descending && !defeated && currentRoom) {
       const b = currentRoom.brazier;
-      const near = Math.hypot(hero.position.x - b.x, hero.position.z - b.z) <= 3.4;
+      const near = juntoDoBraseiro(b);
       if (near && input.isHeld("interact")) {
         bossChannelT = Math.min(1, bossChannelT + dtSec / BOSS_CHANNEL_SEC);
         if (bossChannelT >= 1) {
@@ -1404,7 +1440,7 @@ async function main(): Promise<void> {
     const vela = formacao?.vigilia === true;
     if (!roomCleared && !vela) return;
     const b = currentRoom.brazier;
-    const near = Math.hypot(hero.position.x - b.x, hero.position.z - b.z) <= 3.2;
+    const near = juntoDoBraseiro(b);
     const fundo = !!DESCENT[floorIndex]?.boss && !lateral;
     if (!fragmentTaken) {
       promptEl.textContent = near ? "" : fundo ? T.promptEscolha : lateral ? T.promptAchado : T.promptEstilha;
@@ -1442,6 +1478,7 @@ async function main(): Promise<void> {
     }
     if (vela || !roomCleared) return; // a Vigília: o alçapão só cede quando os que velavam voltam a dormir
     passageOpen = true;
+    alcapaoArmado = false;
     currentRoom.setCleared(true); // abre o alçapão + acende o feixe da passagem
     promptEl.textContent = lateral ? T.promptSubir : T.objAlcapao;
     window.setTimeout(() => playDoor("alcapao"), 380); // o alçapão cede

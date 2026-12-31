@@ -584,6 +584,12 @@ export class ObjetosVivos implements CenarioReativo {
     m.onDisposeObservable.add(() => this.scene.getGlowLayerByName("glow")?.removeIncludedOnlyMesh(m as never));
     return m;
   }
+  incendiar(x: number, z: number, r: number, seg: number): void {
+    this.porFogo(x, z, r, seg);
+    this.h.som("fogo");
+    for (const v of this.itens) if (Math.hypot(v.x - x, v.z - z) < r + v.mx) this.pegarFogo(v);
+    for (const o of [...this.oleo]) if (Math.hypot(o.x - x, o.z - z) < r + o.r) this.incendiarOleo(o);
+  }
   private porFogo(x: number, z: number, r: number, dur: number): void {
     const no = new TransformNode("fogo_chao", this.scene);
     no.parent = this.raiz;

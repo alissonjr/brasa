@@ -1,3 +1,4 @@
+import { REZA_CURA, TECNICAS } from "../actors/enemies/tecnicas";
 import { Color3, Mesh, MeshBuilder, StandardMaterial, Vector3 } from "@babylonjs/core";
 import type { Scene } from "@babylonjs/core";
 import { HitStop, Tweens, Easings, createLightPool, type EventBus, type ThirdPersonCamera } from "@engine";
@@ -34,6 +35,8 @@ export interface CenarioReativo {
   golpe(ponto: Vector3, alcance: number, dir: Vector3, pesado: boolean): boolean;
   fogo(origem: Vector3, frente: Vector3, alcance: number, arcoCos: number): void;
   projetil(pos: Vector3): boolean;
+  /** Carvão aceso caiu aqui: o chão arde por um tempo. */
+  incendiar(x: number, z: number, r: number, seg: number): void;
 }
 export interface FeridaDeArea { fogo?: boolean; empurrao?: number; cambaleio?: number; heroi?: number }
 
@@ -53,7 +56,7 @@ export class CombatDirector {
   private bossCredited = false;
   private wakeTimer = 0; // "despertar": inimigos ficam parados (erguendo-se) por um instante ao entrar
   // Projeteis em voo (conjuradores): esfera emissiva que viaja e fere o herói ao alcançá-lo.
-  private readonly projectiles: { mesh: Mesh; pos: Vector3; vel: Vector3; life: number; damage: number; friendly: boolean }[] = [];
+  private readonly projectiles: { mesh: Mesh; pos: Vector3; vel: Vector3; life: number; damage: number; friendly: boolean; cai?: { x: number; z: number; r: number; dur: number; y: number; marca: Mesh } }[] = [];
   private projMat: StandardMaterial | null = null;
   private deflectMat: StandardMaterial | null = null; // bola DEVOLVIDA (parry): azul-branca
   private readonly tmpFacing = new Vector3();
@@ -213,9 +216,9 @@ export class CombatDirector {
     return { x: c.x, y: c.y, z: c.z };
   }
 
-  /** Melhor alvo à frente da câmera: menor (distância x desalinhamento) dentro do cone e alcance. */
+  /** Melhor alvo para travar: o mais perto, com preferência para onde a heroína aponta. */
   private acquireTarget(): CombatTarget | null {
-    this.camera.getForward(this.tmpFwd);
+    const f = this.hero.getIntent(this.tmpFwd);
     const o = this.hero.position;
     let best: CombatTarget | null = null;
     let bestScore = Infinity;
@@ -226,9 +229,7 @@ export class CombatDirector {
       const dz = c.z - o.z;
       const dist = Math.hypot(dx, dz) || 1e-3;
       if (dist > 16) continue;
-      const dot = (dx / dist) * this.tmpFwd.x + (dz / dist) * this.tmpFwd.z;
-      if (dot < 0.2) continue; // fora do cone frontal da câmera
-      const score = dist * (1.2 - dot);
+      const score = dist * (1.7 - (0.7 * (dx * f.x + dz * f.z)) / dist);
       if (score < bestScore) {
         bestScore = score;
         best = t;
@@ -237,9 +238,9 @@ export class CombatDirector {
     return best;
   }
 
-  /** Soft-target: inimigo mais próximo num cone frontal apertado (assist de mira no golpe). */
-  private softAimPos(): { x: number; y: number; z: number } | null {
-    this.camera.getForward(this.tmpFwd);
+  /** Soft-target: quem o golpe procura, pela distância e por onde a heroína aponta (não pela câmera). */
+  private softAimPos(alcance = 7): { x: number; y: number; z: number } | null {
+    const f = this.hero.getIntent(this.tmpFwd);
     const o = this.hero.position;
     let best: CombatTarget | null = null;
     let bd = Infinity;
@@ -249,17 +250,26 @@ export class CombatDirector {
       const dx = c.x - o.x;
       const dz = c.z - o.z;
       const dist = Math.hypot(dx, dz) || 1e-3;
-      if (dist > 7) continue;
-      const dot = (dx / dist) * this.tmpFwd.x + (dz / dist) * this.tmpFwd.z;
-      if (dot < 0.5) continue;
-      if (dist < bd) {
-        bd = dist;
+      if (dist > alcance) continue;
+      const dot = (dx * f.x + dz * f.z) / dist;
+      // Colado na heroína vale de qualquer lado; de longe, só o que está para onde ela aponta.
+      if (dist > 3 && dot < 0.4) continue;
+      const custo = dist * (1.7 - 0.7 * dot);
+      if (custo < bd) {
+        bd = custo;
         best = t;
       }
     }
     if (!best) return null;
     const c = best.hurtbox.center;
     return { x: c.x, y: c.y, z: c.z };
+  }
+
+  /** A guarda se vira para a bola que vem, se houver uma perto. */
+  private tiroPerto(): { x: number; y: number; z: number } | null {
+    const h = this.hero.position;
+    const p = this.projectiles.find((q) => !q.friendly && !q.cai && Math.hypot(q.pos.x - h.x, q.pos.z - h.z) < 5);
+    return p ? { x: p.pos.x, y: p.pos.y, z: p.pos.z } : null;
   }
 
   /** Instancia o chefe Guardião na arena (andar final). */
@@ -364,7 +374,7 @@ export class CombatDirector {
     this.hitTracked(e, "crit", 99999, this.tmpDir, 2, true, 0, false, true); // golpe letal: dispara morte + dissolução
     // Recompensa do finisher (loop do Doom: executar = sobreviver): cura + estouro + freeze + tremor.
     const longa = this.hero.combat.execucaoLonga; // talento "Devolver ao sono"
-    this.hero.combat.heal(this.hero.combat.maxHealth * (longa ? 0.35 : 0.15));
+    this.hero.combat.heal(this.hero.combat.maxHealth * (longa ? 0.28 : 0.08));
     if (longa) this.hero.combat.refillSpark();
     this.events.emit("hero:heal", {}); // feedback positivo (brilho verde + carrilhão)
     healChime();
@@ -544,7 +554,7 @@ export class CombatDirector {
     this.boss?.dispose();
     this.boss = null;
     this.bossCredited = false;
-    for (const p of this.projectiles) p.mesh.dispose();
+    for (const p of this.projectiles) { p.mesh.dispose(); p.cai?.marca.dispose(); }
     this.projectiles.length = 0;
     for (const e of this.essences) e.mesh.dispose();
     this.essences.length = 0;
@@ -565,7 +575,22 @@ export class CombatDirector {
       mat.disableLighting = true;
       this.projMat = mat;
     }
-    const mesh = MeshBuilder.CreateSphere("projetil", { diameter: 0.6, segments: 10 }, this.scene);
+    const cai = s.cai && {
+      ...s.cai,
+      dur: Math.max(0.75, Math.hypot(s.cai.x - s.ox, s.cai.z - s.oz) / 9),
+      y: s.oy,
+      marca: MeshBuilder.CreateDisc("brasa_marca", { radius: s.cai.r, tessellation: 28 }, this.scene),
+    };
+    if (cai) {
+      cai.marca.rotation.x = Math.PI / 2;
+      cai.marca.position.set(cai.x, 0.22, cai.z);
+      cai.marca.material = this.projMat;
+      cai.marca.visibility = 0.25;
+      cai.marca.isPickable = false;
+      cai.marca.metadata = { noOutline: true };
+      s = { ...s, speed: Math.hypot(cai.x - s.ox, cai.z - s.oz) / cai.dur };
+    }
+    const mesh = MeshBuilder.CreateSphere("projetil", { diameter: cai ? 0.42 : 0.6, segments: 10 }, this.scene);
     mesh.material = this.projMat;
     mesh.isPickable = false;
     mesh.position.set(s.ox, s.oy, s.oz);
@@ -573,9 +598,10 @@ export class CombatDirector {
       mesh,
       pos: new Vector3(s.ox, s.oy, s.oz),
       vel: new Vector3(s.dx * s.speed, 0, s.dz * s.speed),
-      life: 3.5,
+      life: cai ? cai.dur : 3.5,
       damage: s.damage,
       friendly: false,
+      cai,
     });
   }
 
@@ -593,6 +619,21 @@ export class CombatDirector {
       p.pos.addInPlace(p.vel.scale(dt));
       p.mesh.position.copyFrom(p.pos);
       p.life -= dt;
+      if (p.cai) {
+        // Em arco, por cima de tudo; só fere onde cai.
+        const c = p.cai, k = 1 - Math.max(0, p.life) / c.dur;
+        p.pos.y = p.mesh.position.y = c.y * (1 - k) + 0.2 * k + 2.4 * Math.sin(k * Math.PI);
+        c.marca.visibility = 0.18 + 0.4 * k;
+        if (p.life > 0) continue;
+        if (Math.hypot(heroPos.x - c.x, heroPos.z - c.z) < c.r) this.onEnemyStrike(p.damage, true);
+        this.fx.burst(p.pos, 26);
+        hitThunk(false);
+        this.cenario?.incendiar(c.x, c.z, c.r * 0.75, 3);
+        c.marca.dispose();
+        p.mesh.dispose();
+        this.projectiles.splice(i, 1);
+        continue;
+      }
       if (this.cenario?.projetil(p.pos)) p.life = 0;
 
       if (p.friendly) {
@@ -708,6 +749,7 @@ export class CombatDirector {
     // Despertar: enquanto o timer corre, os inimigos ficam parados (erguendo-se).
     if (this.wakeTimer > 0) this.wakeTimer = Math.max(0, this.wakeTimer - combatDt);
     const sleeping = this.wakeTimer > 0;
+    if (!sleeping && combatDt > 0) this.coordenar();
     for (const e of this.enemies) {
       if (sleeping) {
         e.emerge(combatDt); // despertar: sobe rasgando o chão enquanto a IA está suspensa
@@ -719,6 +761,7 @@ export class CombatDirector {
       }
       const shot = e.takeShot();
       if (shot) this.spawnProjectile(shot);
+      if (e.tomarReza()) this.rezar(e);
     }
     this.updateProjectiles(combatDt, heroPos);
     // Chefe Guardião (slot próprio): avança, resolve seu golpe e credita ao morrer.
@@ -753,10 +796,46 @@ export class CombatDirector {
     // inimigo mais próximo no cone (soft-target). Senão, sem alvo (mira pela câmera).
     const lockedPos = this.getLockedPos();
     if (lockedPos) this.hero.setAimTarget(lockedPos);
-    else if (this.hero.combat.aiming || this.hero.combat.casting) this.hero.setAimTarget(this.softAimPos());
+    else if (this.hero.combat.aiming || this.hero.combat.casting || this.hero.combat.isBlocking) this.hero.setAimTarget((this.hero.combat.isBlocking ? this.tiroPerto() : null) ?? this.softAimPos());
     else this.hero.setAimTarget(null);
 
     return combatDt;
+  }
+
+  private turnos = 2;
+  /** Quantos podem atacar de perto ao mesmo tempo (sobe com a profundidade). */
+  setTurnos(n: number): void {
+    this.turnos = n;
+  }
+  /** Dá a vez de atacar aos mais próximos, separa os corpos e avisa os ligeiros do golpe que vem. */
+  private coordenar(): void {
+    const h = this.hero.position;
+    const vivos = this.enemies.filter((e) => e.health.alive && !e.distraido && !e.ajoelhado);
+    const d = (e: Skeleton): number => Math.hypot(e.torsoPos.x - h.x, e.torsoPos.z - h.z);
+    const perto = vivos.filter((e) => e.corpoACorpo && !e.staggered);
+    let livres = this.turnos - perto.filter((e) => e.atacando).length;
+    for (const e of perto.filter((q) => !q.atacando).sort((a, b) => d(a) - d(b))) e.setVez(livres-- > 0);
+    const golpe = this.hero.combat.aiming;
+    for (let i = 0; i < vivos.length; i++) {
+      const a = vivos[i]!, ax = a.torsoPos.x, az = a.torsoPos.z;
+      if (golpe && Math.hypot(ax - h.x, az - h.z) < 2.8) a.verGolpe();
+      for (let j = i + 1; j < vivos.length; j++) {
+        const b = vivos[j]!, dx = b.torsoPos.x - ax, dz = b.torsoPos.z - az, q = Math.hypot(dx, dz);
+        if (q > 1.15 || q < 1e-3) continue;
+        const f = (1.15 - q) * 0.12 / q;
+        a.empurrar(-dx * f, -dz * f);
+        b.empurrar(dx * f, dz * f);
+      }
+    }
+  }
+  /** O Rezador terminou a reza: quem está ferido em volta recobra o ânimo. */
+  private rezar(quem: Skeleton): void {
+    const alcance = TECNICAS.conjurador!.tamanho;
+    for (const e of this.enemies) {
+      if (!e.health.alive || Vector3.Distance(e.torsoPos, quem.torsoPos) > alcance) continue;
+      e.animar(REZA_CURA * (e === quem ? 0.5 : 1));
+      this.fx.burst(e.torsoPos, 10);
+    }
   }
 
   /** Ponto da faísca de impacto: na ALTURA DO TRONCO do alvo, na face voltada ao herói (antes: ponto baixo à frente). */

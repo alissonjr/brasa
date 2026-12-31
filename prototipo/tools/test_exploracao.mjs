@@ -194,7 +194,7 @@ test("descida.ts: formacoes coerentes (grupos com id unico, gatilhos apontam par
     assert.ok(c.marcos.some((m) => m.leitura), `${c.id}: pelo menos um marco de leitura`);
   }
   const total = (c) => c.formacao.reduce((n, g) => n + g.mortos.length, 0);
-  assert.deepEqual(M.CAMARAS.map(total), [2, 3, 4, 5, 4, 5, 0], "C1 tem 2 Mansos (hoje 1); C7 e so a Guardia (chefe)");
+  assert.deepEqual(M.CAMARAS.map(total), [3, 6, 8, 8, 8, 7, 0], "C1 so tem Mansos; C7 e so a Guardia (chefe)");
 });
 test("descida.ts: marcas da Cronica e eventos", () => {
   assert.equal(M.markMural(3), "mural:3"); assert.equal(M.markAcendeu(3), "acendeu:3"); assert.equal(M.MARK_SENTINELA_CAIU, "sentinela:caiu");

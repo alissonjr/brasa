@@ -1,3 +1,4 @@
+import { TECNICAS, type Tecnica } from "./tecnicas";
 import { Color3, TransformNode, Vector3 } from "@babylonjs/core";
 import type { AbstractMesh, AnimationGroup, AssetContainer, Material, Scene, Skeleton as Skeleton_ } from "@babylonjs/core";
 import { AttackState, StateMachine, Ticker, Health, getActorLight, loadContainer, outlineHierarchy, getContactShadows, type ContactShadowHandle, type Hurtbox } from "@engine";
@@ -54,6 +55,8 @@ export interface ShotSpec {
   dx: number; dz: number; // direcao horizontal normalizada
   speed: number;
   damage: number;
+  /** Carvão aceso lançado: cai aqui e o chão arde. */
+  cai?: { x: number; z: number; r: number };
 }
 
 /**
@@ -107,15 +110,15 @@ const clampN = (v: number, lo: number, hi: number): number => (v < lo ? lo : v >
 
 const STATS: Record<SkeletonKind, SkelStats> = {
   minion: {
-    model: MORTOS + "morto_aldeao.glb", humanoid: { attack: "Zombie_Scratch" }, height: 1.7, hp: 30, moveSpeed: 3.2, attackRange: 2.0, approachUntil: 1.8, cooldownSec: 0.35,
+    model: MORTOS + "morto_aldeao.glb", humanoid: { attack: "Zombie_Scratch" }, height: 1.7, hp: 34, moveSpeed: 3.2, attackRange: 2.0, approachUntil: 1.8, cooldownSec: 0.35,
     overhead: { startup: 0.35, active: 0.1, recovery: 0.45, damage: 8, knockback: 0, hitStopFrames: 4 }, damage: 8, guards: false, reward: 3, poise: 12,
   },
   warrior: {
-    model: MORTOS + "morto_guerreiro.glb", humanoid: { attack: "Sword_Regular_A", oficio: "guarda" }, height: 1.85, hp: 60, moveSpeed: 2.4, attackRange: 2.2, approachUntil: 2.0, cooldownSec: 0.5,
+    model: MORTOS + "morto_guerreiro.glb", humanoid: { attack: "Sword_Regular_A", oficio: "guarda" }, height: 1.85, hp: 72, moveSpeed: 2.4, attackRange: 2.2, approachUntil: 2.0, cooldownSec: 0.5,
     overhead: { startup: 0.6, active: 0.12, recovery: 0.75, damage: 16, knockback: 0, hitStopFrames: 6 }, damage: 16, guards: false, reward: 4, poise: 25,
   },
   rogue: {
-    model: MORTOS + "morto_ladino.glb", humanoid: { attack: "Punch_Jab", oficio: "batedor" }, height: 1.78, hp: 42, moveSpeed: 3.7, attackRange: 2.0, approachUntil: 1.8, cooldownSec: 0.3,
+    model: MORTOS + "morto_ladino.glb", humanoid: { attack: "Punch_Jab", oficio: "batedor" }, height: 1.78, hp: 48, moveSpeed: 3.7, attackRange: 2.0, approachUntil: 1.8, cooldownSec: 0.3,
     overhead: { startup: 0.32, active: 0.08, recovery: 0.42, damage: 11, knockback: 1, hitStopFrames: 5 }, damage: 11, guards: false, reward: 4, tellProfile: "swift", poise: 14,
   },
   // Pesado: guarda de aco com elmo e ESCUDO (silhueta de quem bloqueia). Tinta de aco frio, nunca pele.
@@ -189,6 +192,7 @@ const FLASH_SEC = 0.07;
 const RESPAWN_SEC = 2.2;
 const FLASH = Color3.FromHexString("#ffd2a0");
 const STAGGER_SEC = 0.6; // tempo parado/exposto ao ter a postura (poise) quebrada
+const FIRME_SEC = 2.2; // depois de cambalear, a postura aguenta: ninguém fica preso apanhando até o fim
 const STAGGER_DMG_MUL = 1.3; // cambaleado leva +30% de dano (recompensa da quebra)
 const UNBLOCKABLE_CHANCE = 0.4; // chance de a investida de um tipo pesado ser inquebravel
 // Coleira: distância máx. do ponto de spawn. Sem corpo físico, os que RECUAM (ranged/
@@ -246,6 +250,7 @@ export class Skeleton implements CombatTarget {
   private staggerTimer = 0; // > 0: parado e exposto (cambaleio)
   private attackUnblockable_ = false; // o golpe em curso ignora bloqueio (telegrafado em vermelho)
   private shot: ShotSpec | null = null;
+  private readonly tiros: ShotSpec[] = []; // tiros de uma técnica, um por quadro
   private flash = 0;
   private squash = 0;
   private respawn = 0;
@@ -271,6 +276,13 @@ export class Skeleton implements CombatTarget {
   private fimZ = 0;
   private preso = 0;
   private solto = 0;
+  private tec: Tecnica | null = null; // técnica em curso (null = golpe comum)
+  private tecT = 1.5 + Math.random() * 2; // espera até a próxima técnica
+  private vez = true; // o diretor dá a vez de atacar; sem ela, ronda
+  private readonly giro = Math.random() < 0.5 ? 1 : -1;
+  private firme = 0; // > 0: acabou de cambalear, não cambaleia de novo
+  private recuo = 0; // > 0: salto para trás
+  private rezou = false;
   private obstaculos: readonly Obstaculo[] = [];
   /** Avisos para a camada de fora (falas): notou, medo, joelho, levanta, rotina. */
   aoSentir: ((q: "nota" | "fogo" | "joelho" | "levanta" | "rotina") => void) | null = null;
@@ -293,8 +305,8 @@ export class Skeleton implements CombatTarget {
     this.stats = {
       ...base,
       height: base.height * (n?.escala ?? 1),
-      hp: Math.round(base.hp * (1 + 0.09 * andar) * (n?.vida ?? 1)),
-      damage: Math.round(base.damage * (1 + 0.05 * andar) * (n?.dano ?? 1)),
+      hp: Math.round(base.hp * (1 + 0.2 * andar) * (n?.vida ?? 1)),
+      damage: Math.round(base.damage * (1 + 0.09 * andar) * (n?.dano ?? 1)),
       poise: base.poise * (n ? 1.4 : 1),
     };
     this.health = new Health(this.stats.hp);
@@ -302,6 +314,39 @@ export class Skeleton implements CombatTarget {
     this.respawns = opts?.respawns ?? true;
     if (opts?.rotina?.length) this.rotina = { pontos: opts.rotina, i: 0, espera: 0.4, fala: 2 + (spawn.x * 7 + spawn.z * 3 + 90) % 4 };
     void this.load(spawn);
+  }
+
+  get atacando(): boolean {
+    return this.sm.is("attacking") && this.health.alive;
+  }
+  get corpoACorpo(): boolean {
+    return (this.stats.behavior ?? "melee") !== "ranged";
+  }
+  setVez(v: boolean): void {
+    this.vez = v;
+  }
+  /** A reza terminou neste quadro (consumido pelo diretor). */
+  tomarReza(): boolean {
+    const r = this.rezou;
+    this.rezou = false;
+    return r;
+  }
+  animar(frac: number): void {
+    if (!this.health.alive || this.joelho > 0) return;
+    this.health.heal(this.health.max * frac);
+    this.hpBar?.set(this.health.fraction);
+  }
+  /** Afasta de um companheiro para não ficarem um dentro do outro. */
+  empurrar(x: number, z: number): void {
+    if (!this.rootNode || this.atacando) return;
+    this.rootNode.position.x += x;
+    this.rootNode.position.z += z;
+  }
+  /** A heroína armou o golpe: os ligeiros saltam para trás. */
+  verGolpe(): void {
+    if (this.kind_ !== "rogue" && this.kind_ !== "espreitador") return;
+    if (this.recuo !== 0 || this.staggered || this.atacando || this.rotina || this.joelho > 0 || !this.sm.is("approach")) return;
+    this.recuo = Math.random() < 0.4 ? 0.22 : -1.2; // negativo: desta vez não viu, e só volta a tentar depois
   }
 
   /** Ainda não notou a Acendedora. */
@@ -402,7 +447,7 @@ export class Skeleton implements CombatTarget {
 
   /** Dano que este morto causa no heroi ao conectar o golpe (lido pelo CombatDirector). */
   get attackDamage(): number {
-    return this.stats.damage;
+    return Math.round(this.stats.damage * (this.tec?.dano ?? 1));
   }
 
   /** Está cambaleando (postura quebrada): parado e exposto. */
@@ -454,7 +499,7 @@ export class Skeleton implements CombatTarget {
 
   /** Projetil disparado neste frame (inimigo ranged), consumido pelo CombatDirector. null = nada. */
   takeShot(): ShotSpec | null {
-    const s = this.shot;
+    const s = this.shot ?? this.tiros.shift() ?? null;
     this.shot = null;
     return s;
   }
@@ -678,7 +723,7 @@ export class Skeleton implements CombatTarget {
     this.knock.set(dir.x * knockback * (blocked ? 0.3 : 1), 0, dir.z * knockback * (blocked ? 0.3 : 1));
     this.hpBar?.set(this.health.fraction);
     // POISE: golpes nao bloqueados drenam a postura; ao zerar, CAMBALEIA (interrompe o ataque).
-    if (!died && !blocked && poiseDamage > 0 && !this.staggered) {
+    if (!died && !blocked && poiseDamage > 0 && !this.staggered && this.firme <= 0) {
       this.poise -= poiseDamage * poiseMul;
       if (this.poise <= 0) this.beginStagger(STAGGER_SEC);
     }
@@ -788,6 +833,7 @@ export class Skeleton implements CombatTarget {
   /** Quebra de postura: cancela o golpe em curso, reseta o poise e deixa o inimigo exposto. */
   private beginStagger(seconds: number): void {
     this.staggerTimer = seconds;
+    this.firme = seconds + FIRME_SEC;
     this.poise = this.stats.poise;
     this.attack.cancel();
     this.telegraph?.hide();
@@ -811,6 +857,7 @@ export class Skeleton implements CombatTarget {
     if (combatDt <= 0) return false;
 
     this.decayReactions(combatDt);
+    this.firme = Math.max(0, this.firme - combatDt);
     this.clampPos(); // empurrão do knockback não joga o inimigo para fora do alcance
 
     // De joelhos: espera. Se ninguém decide, ele se ergue com raiva e um resto de força.
@@ -873,6 +920,16 @@ export class Skeleton implements CombatTarget {
       this.clampPos();
       return false;
     }
+    this.tecT -= combatDt;
+    if (this.recuo > 0) {
+      this.recuo -= combatDt;
+      if (this.recuo <= 0) this.recuo = -2.5;
+      root.position.x -= (dx / dist) * 9 * combatDt;
+      root.position.z -= (dz / dist) * 9 * combatDt;
+      this.clampPos();
+      return false;
+    }
+    if (this.recuo < 0) this.recuo = Math.min(0, this.recuo + combatDt);
     const passada = this.stats.moveSpeed * (1 - 0.45 * this.luz); // a luz de um candeeiro os abranda
 
     let struck = false;
@@ -888,12 +945,24 @@ export class Skeleton implements CombatTarget {
         }
       }
       this.attack.advance(combatDt);
-      if (beh !== "ranged") {
+      const tec = this.tec;
+      if (tec?.tipo === "investida" && this.attack.isActive) {
+        const v = (tec.tamanho / tec.active) * combatDt;
+        root.position.x += this.attackDir.x * v;
+        root.position.z += this.attackDir.z * v;
+        this.clampPos();
+      }
+      if (tec?.tipo === "investida" || tec?.tipo === "pisao") {
+        this.telegraph ??= new GroundTelegraph(this.scene, this.stats.attackRange);
+        const p = tec.tipo === "investida" ? this.partida : root.position;
+        this.telegraph.update(this.attack.current, this.attack.phaseProgress, p.x, p.y, p.z, this.attackDir.x, this.attackDir.z, this.attackUnblockable_, tec.tipo === "pisao" ? "circulo" : "faixa", tec.tamanho);
+      } else if (beh !== "ranged" && !tec) {
         this.telegraph ??= new GroundTelegraph(this.scene, this.stats.attackRange);
         this.telegraph.update(this.attack.current, this.attack.phaseProgress, root.position.x, root.position.y, root.position.z, this.attackDir.x, this.attackDir.z, this.attackUnblockable_);
       }
       if (this.attack.isActive && !this.hitHeroThisSwing) {
-        if (beh === "ranged") {
+        if (tec) struck = this.executarTecnica(tec, dx, dz, dist);
+        else if (beh === "ranged") {
           // Dispara UM projetil, mirando o heroi no instante do disparo (o feixe e resolvido
           // pelo CombatDirector, que aplica i-frames/bloqueio como qualquer golpe).
           this.hitHeroThisSwing = true;
@@ -914,6 +983,7 @@ export class Skeleton implements CombatTarget {
         this.telegraph?.hide();
         if (this.attackUnblockable_) this.restoreEmissive(); // apaga a telegrafia vermelha
         this.attackUnblockable_ = false;
+        this.tec = null;
         this.sm.to("cooldown");
         this.setAnim(this.anims.idle, true);
       }
@@ -932,7 +1002,17 @@ export class Skeleton implements CombatTarget {
       if (this.sm.time >= this.stats.cooldownSec * (1 + this.luz)) this.sm.to("approach");
     } else {
       root.rotation.y = Math.atan2(dx, dz) + fo;
-      if (dist > this.stats.approachUntil) {
+      const tec = this.vez || beh === "ranged" ? this.escolherTecnica(dist) : null;
+      if (tec) this.comecarTecnica(tec, dx / dist, dz / dist);
+      else if (!this.vez && beh !== "ranged" && dist < 4.2) {
+        // Sem a vez: ronda a heroína a três passos, fechando o círculo com os outros.
+        const r = Math.max(-1, Math.min(1, (dist - 3.4) / 0.5));
+        const step = passada * 0.55 * combatDt;
+        const ux = (dx / dist) * r - (dz / dist) * this.giro, uz = (dz / dist) * r + (dx / dist) * this.giro;
+        root.position.x += ux * step;
+        root.position.z += uz * step;
+        this.setAnim(this.anims.walk, true);
+      } else if (dist > this.stats.approachUntil) {
         const step = passada * combatDt;
         root.position.x += (dx / dist) * step;
         root.position.z += (dz / dist) * step;
@@ -959,16 +1039,42 @@ export class Skeleton implements CombatTarget {
     return struck;
   }
 
-  private startOverhead(dirX: number, dirZ: number): void {
+  private readonly partida = new Vector3();
+  private escolherTecnica(dist: number): Tecnica | null {
+    const t = TECNICAS[this.kind_];
+    if (!t || this.tecT > 0 || dist < t.de || dist > t.ate || this.stats.humanoid === undefined) return null;
+    return t;
+  }
+  private comecarTecnica(t: Tecnica, dirX: number, dirZ: number): void {
+    this.startOverhead(dirX, dirZ, t);
+    this.partida.copyFrom(this.rootNode!.position);
+    this.tecT = t.espera * (0.8 + Math.random() * 0.5);
+  }
+  /** Um quadro da janela ativa de uma técnica. Devolve se feriu a heroína de perto. */
+  private executarTecnica(t: Tecnica, dx: number, dz: number, dist: number): boolean {
+    const p = this.rootNode!.position;
+    const o = { ox: p.x, oy: p.y + this.torsoY, oz: p.z, speed: this.stats.projectileSpeed ?? 9, damage: this.attackDamage };
+    if (t.tipo === "investida" ? dist > 1.35 : t.tipo === "pisao" && dist > t.tamanho) return false;
+    this.hitHeroThisSwing = true;
+    if (t.tipo === "leque") {
+      const a = Math.atan2(dx, dz);
+      this.tiros.push(...[-0.3, 0, 0.3].map((d) => ({ ...o, dx: Math.sin(a + d), dz: Math.cos(a + d) })));
+    } else if (t.tipo === "brasa") this.tiros.push({ ...o, dx: dx / dist, dz: dz / dist, cai: { x: p.x + dx, z: p.z + dz, r: t.tamanho } });
+    else if (t.tipo === "reza") this.rezou = true;
+    return t.tipo === "investida" || t.tipo === "pisao";
+  }
+
+  private startOverhead(dirX: number, dirZ: number, tec: Tecnica | null = null): void {
+    this.tec = tec;
     this.attackDir.set(dirX, 0, dirZ);
     this.hitHeroThisSwing = false;
     // Tipos pesados às vezes carregam um golpe INQUEBRÁVEL (ignora bloqueio; força esquiva).
     // Só melee inquebrável (ranged dispara projétil esquivável, sem conceito de bloqueio).
-    this.attackUnblockable_ = !!this.stats.canUnblockable && (this.stats.behavior ?? "melee") !== "ranged" && Math.random() < UNBLOCKABLE_CHANCE;
-    this.attack.start(this.stats.overhead);
+    this.attackUnblockable_ = tec ? !!tec.inquebravel : !!this.stats.canUnblockable && (this.stats.behavior ?? "melee") !== "ranged" && Math.random() < UNBLOCKABLE_CHANCE;
+    this.attack.start(tec ?? this.stats.overhead);
     this.sm.to("attacking");
     this.setAnim(this.anims.attack, false);
-    tellSound(this.attackUnblockable_ ? "unblock" : (this.stats.tellProfile ?? "basic"));
+    tellSound(tec?.tipo === "reza" ? "cast" : this.attackUnblockable_ ? "unblock" : (this.stats.tellProfile ?? "basic"));
   }
 
   private decayReactions(dt: number): void {

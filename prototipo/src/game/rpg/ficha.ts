@@ -33,7 +33,7 @@ export const DOM_BONUS: Record<string, Partial<Bonus>> = {
 };
 
 /** Experiência para passar do nível `n` ao seguinte. */
-export const xpPara = (n: number): number => 40 + 30 * (n - 1);
+export const xpPara = (n: number): number => 60 + 45 * (n - 1);
 
 /** 0 = não aceita; 1 = aceita; 2 = achado o que se buscava; 3 = encerrada. */
 export type Etapa = 0 | 1 | 2 | 3;

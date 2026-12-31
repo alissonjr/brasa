@@ -31,3 +31,20 @@ comportamento em `scenes/crypt/objetos.ts`, `actors/enemies/skeleton.ts` e `comb
   (cura). Segurar [R] devolve o nome: ele diz quem foi e dorme. Dá mais experiência, e cada cinco nomes
   valem um ponto de atributo. Se ninguém decide, ele se ergue com parte da vida de volta.
 - **Móveis:** os mortos contornam os obstáculos; se ficam presos num canto, atravessam por um instante.
+
+## Combate da rodada 2 `[NORMATIVO]`
+
+- **Mira:** o golpe, a guarda e a trava de alvo seguem a direção pedida no movimento (ou para onde ela já
+  olha) e o morto mais perto. Nunca a câmera. Na guarda, a bola que vem tem preferência.
+- **Turnos:** 1 atacante de perto por vez na câmara 1, 2 nas câmaras 2 e 3, 3 da 4 em diante. Os outros rondam.
+- **Técnicas** (`actors/enemies/tecnicas.ts`): Guarda, Mensageira, Pesado e Sentinela investem numa faixa;
+  Antigo e Carregador pisam num círculo; Vigia lança três de uma vez; Carvoeiro joga brasa que incendeia o
+  chão, o óleo e os barris; Rezador reza e devolve ânimo aos feridos (interrompe-se com um golpe).
+  Batedor e Mensageira às vezes saltam para trás quando ela arma o golpe.
+- **Postura:** depois de cambalear, o morto aguenta 2,2 s sem cambalear de novo.
+- **Primeira:** 950 de vida, mais 7% por nível acima do 7. Ao mudar de fase ruge (não se fere), fala e chama
+  quem ainda a serve. De longe, salta sobre a marca no chão.
+- **Estilha e alçapão:** encostar na frente do estrado colhe a estilha. Se o alçapão se abre debaixo dela, só
+  leva quem tocar [R] ou sair e voltar.
+- **Medida:** um jogador automático (reage a 20%, 55% e 85% dos golpes) percorre as sete câmaras. Alvo: o pior
+  cai na câmara 6 ou 7, o médio termina com menos de 40% da vida em alguma delas.

@@ -7,6 +7,7 @@
  */
 export { Acendedora } from "./actors/acendedora";
 export { Skeleton } from "./actors/enemies/skeleton";
+export { TURNOS } from "./actors/enemies/tecnicas";
 export type { SkeletonKind } from "./actors/enemies/skeleton";
 export { HeroModel } from "./actors/heroModel";
 export { buildCryptGraybox } from "./scenes/crypt/cryptGraybox";
