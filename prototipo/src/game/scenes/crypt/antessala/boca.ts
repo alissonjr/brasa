@@ -15,11 +15,24 @@ export function construirBoca(kit: AntessalaKit): Peca {
   kit.placeProp("stairs_wide", { x, z, rotY: Math.PI, sv: [wid / 4.6, 1.2 / 4.7, len / 6], collider: false });
   // Boca escura na parede sul, logo acima do último degrau: a escada sobe para dentro dela.
   const zParede = -a.halfZ + 0.78;
-  const boca = MeshBuilder.CreateBox("boca_escada", { width: wid * 0.8, height: 1.4, depth: 0.12 }, kit.scene);
+  const boca = MeshBuilder.CreateBox("boca_escada", { width: wid * 0.8, height: 0.9, depth: 0.12 }, kit.scene);
   boca.material = kit.flatMaterial("bocaMat", "#050403");
-  boca.position.set(x, 1.2 + 0.7, zParede);
+  boca.position.set(x, 1.2 + 0.45, zParede);
   boca.isPickable = false;
   kit.track(boca);
+  // Por fora (o lado da câmera alta) a boca era uma laje preta de pé acima do muro. Ganha corpo de pedra:
+  // o fundo do vão e a verga por cima; o preto fica só na face de dentro.
+  const pedra = kit.flatMaterial("bocaPedraMat", "#4d525b");
+  const fundo = MeshBuilder.CreateBox("boca_fundo", { width: wid * 0.8 + 0.9, height: 1.75, depth: 0.6 }, kit.scene);
+  fundo.material = pedra;
+  fundo.position.set(x, 1.25, zParede - 0.37);
+  fundo.isPickable = false;
+  kit.track(fundo);
+  const verga = MeshBuilder.CreateBox("boca_verga", { width: wid * 0.8 + 1.1, height: 0.28, depth: 1.0 }, kit.scene);
+  verga.material = kit.flatMaterial("bocaVergaMat", "#5f646d");
+  verga.position.set(x, 2.26, zParede - 0.15);
+  verga.isPickable = false;
+  kit.track(verga);
   // Moldura de pedra baixa dos dois lados (batentes), para a boca ler como vão e não como mancha.
   const par = kit.flatMaterial("bocaBatenteMat", "#5a5f68");
   for (const s of [-1, 1]) {

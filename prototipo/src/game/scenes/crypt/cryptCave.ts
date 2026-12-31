@@ -23,7 +23,7 @@ import * as P from "./cryptProps";
 const REACH = 26; // alcance da rampa alem da borda da sala (m)
 const CELL = 2; // lado da celula do relevo (m)
 const EDGE = 0.5; // a rampa comeca meio metro alem do eixo das paredes
-const ROCK_GAIN = 0.8; // a cor do tema multiplica uma textura de ~0,6: este ganho mantem a rocha escura
+const ROCK_GAIN = 0.62; // a cor do tema multiplica uma textura de ~0,6: este ganho mantem a rocha escura
 
 /** Altura da rampa a `d` metros da borda da sala (d <= 0: dentro, sob a laje). */
 export function caveHeight(d: number): number {

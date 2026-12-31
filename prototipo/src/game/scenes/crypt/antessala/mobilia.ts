@@ -40,9 +40,9 @@ export function construirMobilia(kit: AntessalaKit): Peca {
     const n = Math.max(1, Math.round(d / 0.9) - 1);
     for (let k = 0; k < n; k++) { const [lx, lz] = em(0, (k - (n - 1) / 2) * 0.8); caixa(cores[2], lx, 0.03, lz, 0.3, 0.012, 0.3, r + Math.PI / 4); }
   };
-  const TERRA: [string, string, string] = ["#43352a", "#5f5238", "#5a3a2c"];
-  const VINHO: [string, string, string] = ["#3e2a2e", "#5c4a36", "#6b3a34"];
-  const NOITE: [string, string, string] = ["#343c46", "#55503f", "#4d5a66"];
+  const TERRA: [string, string, string] = ["#2c2826", "#4b4638", "#3b2c28"];
+  const VINHO: [string, string, string] = ["#2e2529", "#4a4236", "#47302f"];
+  const NOITE: [string, string, string] = ["#252a30", "#46443a", "#39434c"];
 
   // --- EM VOLTA DO BRASEIRO: os bancos de quem se aquecia e o que ficou neles. Na última, ninguém se senta.
   const bx = a.braseiro.x, bz = a.braseiro.z;

@@ -170,6 +170,9 @@ function kitRecolor(name: string, c0: Color3): Color3 {
   // A madeira do kit antigo (BrownDark) saia vinho-salmao ao lado da pedra fria e dos modelos novos
   // (castanho). Puxa o vermelho para baixo e o verde/azul para cima: mesmo valor, matiz de madeira velha.
   if (name === "BrownDark") return new Color3(c.r * 0.8, c.g * 1.2, c.b * 1.18);
+  // O metal do kit (cesta das tochas, ferragens) e um cinza-azulado claro: ao lado da chama virava uma
+  // mancha amarelo-palida maior e mais clara que o proprio fogo. Ferro escuro: quem brilha e a chama.
+  if (name === "Metal") return new Color3(c.r * 0.4, c.g * 0.4, c.b * 0.42);
   // FOTOGRAFIA: teto de valor. Osso, cal, papel e o metal dos suportes de tocha saiam brancos puros e
   // viravam o ponto mais claro do quadro, acima do fogo e da heroina. Acima do joelho a cor comprime
   // e puxa para um osso envelhecido: o branco da tela fica reservado para a chama.
@@ -704,7 +707,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
       for (let i = 1; i < vp.length; i += 3) {
         const h = Math.max(0, Math.min(1, (vp[i]! + 0.35) / 0.79));
         // Base ambar (nao amarelo-branco): com o glow, a chama estourava para branco e lia como lampada.
-        vc.push(1, 1 - 0.5 * h, 0.72 * (1 - h) * (1 - h) + 0.06, 1);
+        vc.push(1, 0.88 - 0.52 * h, 0.5 * (1 - h) * (1 - h) + 0.05, 1);
       }
       base.setVerticesData("color", vc);
       base.material = mat;
@@ -1080,7 +1083,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     const iz = Math.abs(t.z) >= HALFZ - 0.6 ? -Math.sign(t.z) * 0.2 : 0;
     const realLight = litTorches.includes(t);
     batch("torch_wall", { x: t.x, z: t.z, y: TORCH_Y, rotY: t.rotY + Math.PI }); // a cesta aponta para DENTRO da sala (antes saía por fora do muro)
-    const fl = makeFlame(new Vector3(t.x + ix, TORCH_Y + 1.25, t.z + iz), 1.15, realLight ? (ALTA ? 1.5 : 0.6) : 0, realLight);
+    const fl = makeFlame(new Vector3(t.x + ix, TORCH_Y + 1.5, t.z + iz), 0.8, realLight ? (ALTA ? 1.5 : 0.6) : 0, realLight);
     if (ALTA) {
       // Poça quente no chão, no lado de dentro da parede (as tochas apagadas ganham halo fraco).
       const inX = Math.abs(t.x) >= HALFX - 0.6 ? -Math.sign(t.x) * 2.2 : 0;
