@@ -377,6 +377,128 @@ function emVoltaDoFogo(k: CenaKit, rnd: () => number, comLar: boolean): void {
   mantaDobrada(p, lado * 2.9, y0 + 0.5, 0.7, MANTOS[Math.floor(rnd() * 6)]!, 0.1);
 }
 
+// ------------------------------------------------------------------------------------------------
+// ALÇAPÃO: a mesma tampa em toda sala lia como peça de fábrica. Cada sala deixa em volta dela a marca
+// de como aquela gente lidava com a descida. Tudo baixo, sem colisor, e o lado sul (a chegada) livre.
+// ------------------------------------------------------------------------------------------------
+type Descida = "escada" | "corda" | "tabuas" | "velas" | "corrente" | "lanterna" | "cinza";
+const DESCIDAS: Record<string, Descida> = {
+  C1: "escada", C2: "corda", C3: "tabuas", C4: "velas", C5: "corrente", C6: "lanterna", C7: "cinza",
+  arquivo: "velas", cozinha: "corda", pedreira: "tabuas", dormitorio: "corrente", lanternas: "lanterna",
+};
+function emVoltaDoAlcapao(k: CenaKit, id: string, rnd: () => number): void {
+  const tipo = DESCIDAS[id];
+  if (!tipo) return;
+  const p = peca(k, 0, k.az - 3.2, 0), B = 1.52, topo = 0.35; // B: eixo da borda de pedra; topo: altura dela
+  // Cantos de pedra desiguais e uma laje solta: a borda deixa de ser quatro vigas iguais.
+  [[-1, 1], [1, 1], [1, -1], [-1, -1]].forEach(([sx, sz], i) => {
+    const h = 0.4 + rnd() * 0.22;
+    p.cx(i % 2 ? "#41474f" : "#363b43", sx! * B, h / 2, sz! * B, 0.56 + rnd() * 0.1, h, 0.56 + rnd() * 0.1, { y: (rnd() - 0.5) * 0.2 });
+  });
+  p.cx("#3d434b", -B - 0.5, 0.12, 0.9 - rnd() * 1.6, 0.7, 0.14, 0.5, { z: 0.34, y: rnd() });
+  const lado = rnd() < 0.5 ? 1 : -1;
+  if (tipo === "escada") {
+    // Escada de mão deitada ao lado, uma ponta apoiada na borda: era por ela que se descia.
+    const x0 = lado * (B + 0.75);
+    for (const d of [-0.24, 0.24]) p.cx(MAD_CLARA, x0 + d, 0.2, 0.1, 0.08, 0.08, 3.0, { x: -0.09, y: lado * 0.1 });
+    for (let i = 0; i < 7; i++) p.cx(TAB, x0 + lado * (i - 3) * 0.042, 0.2 - (i - 3) * 0.04, 0.1 + (i - 3) * 0.42, 0.56, 0.05, 0.07, { y: lado * 0.1 });
+    p.m("d_torch_mounted", -lado * (B + 0.6), 0.06, -0.3, 0.7, rnd() * 3, { z: Math.PI / 2 });
+  } else if (tipo === "corda") {
+    // Rolo de corda, a ponta passando por cima da borda para dentro do poço, o gancho ao lado.
+    const x0 = lado * (B + 0.9);
+    for (let i = 0; i < 4; i++) p.cil(i % 2 ? CORDA : "#6c5a3c", x0, 0.05 + i * 0.085, 0.3, 0.09, 0.86 - i * 0.12, 0.9 - i * 0.12, 12);
+    p.cx(CORDA, lado * (B + 0.3), 0.2, 0.3, 0.9, 0.07, 0.07, { z: -lado * 0.42 }); p.cx(CORDA, lado * (B - 0.1), topo + 0.04, 0.3, 0.5, 0.07, 0.07);
+    p.cx(FERRO, x0 + lado * 0.5, 0.04, -0.6, 0.3, 0.05, 0.06, { y: 0.7 }); p.cil(FERRO, x0 + lado * 0.62, 0.04, -0.72, 0.05, 0.2, 0.2, 6);
+    p.m("bucket", -lado * (B + 0.7), 0, 0.5, 1, rnd() * 3);
+  } else if (tipo === "tabuas") {
+    // Tentaram fechar: tábuas pregadas que alguém arrancou e encostou, pregos, o malho.
+    for (let i = 0; i < 3; i++) p.cx(i % 2 ? TAB : MAD, lado * (B + 0.42 + i * 0.1), 0.34 + i * 0.03, -0.5 + i * 0.55, 0.12, 0.06, 2.4 - i * 0.3, { z: lado * (0.95 - i * 0.12), y: (rnd() - 0.5) * 0.3 });
+    p.cx(TAB, -lado * (B + 0.7), 0.035, 0.4, 0.34, 0.06, 2.2, { y: 0.5 + rnd() * 0.4 }); p.cx(MAD, -lado * (B + 1.0), 0.035, -0.5, 0.3, 0.06, 1.5, { y: -0.3 });
+    p.cil(MAD_CLARA, -lado * (B + 0.5), 0.05, 1.3, 0.6, 0.06, 0.06, 6, { z: Math.PI / 2, y: 0.4 }); p.cx(FERRO, -lado * (B + 0.75), 0.08, 1.42, 0.2, 0.16, 0.26, { y: 0.4 });
+    for (let i = 0; i < 6; i++) p.cx(FERRO, -lado * (B + 0.3 + rnd() * 0.9), 0.012, -1.2 + rnd() * 2.2, 0.1, 0.02, 0.02, { y: rnd() * 3 });
+  } else if (tipo === "velas") {
+    // Despedida: tocos de vela na borda, a cera escorrida, um pano dobrado de quem desceu.
+    for (let i = 0; i < 7; i++) {
+      const naBorda = i < 5, lx = naBorda ? -1.1 + i * 0.55 + (rnd() - 0.5) * 0.2 : (i === 5 ? -1 : 1) * (B + 0.02), lz = naBorda ? B : 0.4 + rnd() * 0.7;
+      vela(p, lx, topo, lz, i); p.cx(CERA, lx + 0.06, topo + 0.006, lz + 0.03, 0.2, 0.012, 0.16, { y: rnd() * 3 });
+    }
+    mantaDobrada(p, lado * (B + 0.8), 0, 0.2, MANTOS[Math.floor(rnd() * 6)]!, 0.3); sandalias(p, lado * (B + 0.8), -0.5, 0.2);
+  } else if (tipo === "corrente") {
+    // Fechada por fora: a corrente vai da borda a uma argola no chão, o molho de chaves largado.
+    const x0 = lado * (B + 0.25);
+    for (let i = 0; i < 9; i++) p.cx(FERRO, x0 + lado * i * 0.13, Math.max(0.03, topo - i * 0.06), -0.4 + Math.sin(i * 0.9) * 0.08, 0.16, i % 2 ? 0.05 : 0.1, i % 2 ? 0.1 : 0.05, { z: -lado * 0.3 });
+    p.cil(FERRO, x0 + lado * 1.25, 0.04, -0.4, 0.05, 0.3, 0.3, 8); p.cx("#3d434b", x0 + lado * 1.25, 0.03, -0.4, 0.5, 0.06, 0.5, { y: 0.3 });
+    p.m("d_keyring_hanging", -lado * (B + 0.7), 0.05, 0.6, 0.5, rnd() * 3, { x: Math.PI / 2 });
+    p.m("d_trunk_small_A", -lado * (B + 0.8), 0, -0.5, 0.8, rnd());
+  } else if (tipo === "lanterna") {
+    // A lanterna de descer, pousada no canto da borda, o caixote de pavios e o óleo.
+    p.m("lantern_standing", lado * B, topo + 0.2, B, 0.7, rnd() * 3);
+    p.m("d_box_small", -lado * (B + 0.75), 0, 0.5, 0.5, rnd()); frasco(p, -lado * (B + 0.3), 0, 1.1, 2); frasco(p, -lado * (B + 0.75), 0.5, 0.5, 0);
+    p.cil("#1a1713", -lado * (B + 0.5), 0.008, 1.2, 0.008, 0.6, 0.6, 10);
+  } else {
+    // O andar da Primeira: a borda chamuscada, carvão e cinza soprados de baixo para fora.
+    for (let i = 0; i < 16; i++) { const a = rnd() * Math.PI * 2, r = B + 0.3 + rnd() * 1.3; if (Math.sin(a) < -0.6) continue; p.cx(i % 3 ? CARVAO : "#3a2420", Math.cos(a) * r, 0.02, Math.sin(a) * r, 0.16 + rnd() * 0.2, 0.04, 0.1 + rnd() * 0.12, { y: a }); }
+  }
+}
+
+// ------------------------------------------------------------------------------------------------
+// PISTA: o corredor central fica livre para o combate, mas não precisa ficar nu. Só coisa RASA (ninguém
+// tropeça, nada tapa): a passadeira gasta, a palha, as folhas, o arrasto, as grelhas do piso.
+// ------------------------------------------------------------------------------------------------
+type Pista = "passadeira" | "palha" | "folhas" | "arrasto" | "grelhas";
+const PISTAS: Record<string, Pista> = {
+  C1: "passadeira", C2: "palha", C3: "arrasto", C4: "folhas", C5: "passadeira", C6: "grelhas",
+  arquivo: "folhas", cozinha: "palha", pedreira: "arrasto", dormitorio: "passadeira", lanternas: "grelhas",
+};
+function pista(k: CenaKit, id: string, rnd: () => number): void {
+  const tipo = PISTAS[id];
+  if (!tipo) return;
+  const z0 = -(k.halfZ - 4.2), z1 = k.az - 6.4; // da chegada até antes do alçapão
+  if (z1 - z0 < 3) return;
+  if (tipo === "passadeira") {
+    // Passadeira tecida, comprida e estreita: gasta no meio, com falhas, um trecho arrastado de lado.
+    const [fundo, barra, motivo] = id === "C5" ? ["#3e2a2e", "#5c4a36", "#6b3a34"] : id === "dormitorio" ? ["#343c46", "#55503f", "#4d5a66"] : ["#43352a", "#5f5238", "#5a3a2c"];
+    const L = 2.3, W = 1.5;
+    for (let z = z0 + 1.2; z < z1 - 0.6; z += L + 0.02) {
+      if (rnd() < 0.14) { z += 0.5; continue; } // trecho que apodreceu e alguém tirou
+      const torto = rnd() < 0.18, cx = torto ? (rnd() - 0.5) * 1.4 : (rnd() - 0.5) * 0.1, giro = torto ? (rnd() - 0.5) * 0.6 : (rnd() - 0.5) * 0.04;
+      const p = peca(k, cx, z, giro);
+      p.cx(fundo, 0, 0.018, 0, W, 0.02, L);
+      for (const s of [-1, 1]) p.cx(barra, s * (W / 2 - 0.1), 0.03, 0, 0.08, 0.012, L);
+      for (let i = -1; i <= 1; i++) p.cx(motivo, 0, 0.03, i * 0.72, 0.34, 0.012, 0.34, { y: Math.PI / 4 });
+      if (rnd() < 0.5) p.cx("#382d25", (rnd() - 0.5) * 0.6, 0.031, (rnd() - 0.5) * 1.4, 0.5 + rnd() * 0.4, 0.012, 0.6 + rnd() * 0.5, { y: rnd() }); // o gasto de tanto passarem
+      if (torto || rnd() < 0.3) for (let i = 0; i < 9; i++) p.cx(barra, -W / 2 + 0.1 + i * 0.165, 0.014, L / 2 + 0.08, 0.03, 0.012, 0.18, { y: (rnd() - 0.5) * 0.5 }); // franja
+    }
+  } else if (tipo === "palha") {
+    for (let z = z0; z < z1; z += 1.1) {
+      const n = 4 + Math.floor(rnd() * 7), cx = (rnd() - 0.5) * 5;
+      for (let i = 0; i < n; i++) k.caixa(i % 3 ? PALHA : "#77693f", cx + (rnd() - 0.5) * 1.8, 0.012 + rnd() * 0.01, z + (rnd() - 0.5) * 1.2, 0.5 + rnd() * 0.4, 0.014, 0.035, { y: rnd() * Math.PI });
+    }
+  } else if (tipo === "folhas") {
+    for (let z = z0; z < z1; z += 0.8) {
+      const n = 1 + Math.floor(rnd() * 3);
+      for (let i = 0; i < n; i++) k.caixa(rnd() < 0.2 ? "#9a8d70" : "#b4a585", (rnd() - 0.5) * 6.4, 0.012 + rnd() * 0.01, z + (rnd() - 0.5) * 0.8, 0.26, 0.008, 0.36, { y: rnd() * Math.PI });
+    }
+    for (let z = z0 + 3; z < z1; z += 6 + rnd() * 3) k.lote("f_book_single", { x: (rnd() - 0.5) * 5, z, y: 0.09, scale: 0.6, rotY: rnd() * 3, rotZ: Math.PI / 2 });
+  } else if (tipo === "arrasto") {
+    // Dois sulcos paralelos do que foi puxado até o fundo, com o que caiu pelo caminho.
+    const dx = (rnd() - 0.5) * 1.5;
+    for (let z = z0; z < z1; z += 0.9) {
+      if (rnd() < 0.12) continue;
+      const des = Math.sin(z * 0.35) * 0.5 + dx;
+      for (const s of [-0.45, 0.45]) k.caixa("#23262b", des + s, 0.008, z, 0.09 + rnd() * 0.05, 0.008, 0.95, { y: Math.cos(z * 0.35) * 0.17 });
+      if (rnd() < 0.3) k.caixa(rnd() < 0.5 ? "#8d8a84" : CORDA, des + (rnd() - 0.5) * 1.6, 0.04, z + rnd() * 0.5, 0.2, 0.08, 0.14, { y: rnd() * 3 });
+    }
+  } else {
+    // Grelhas de escoamento no eixo da sala, uma com a grade fora do lugar.
+    let n = 0;
+    for (let z = z0 + 2.5; z < z1 - 1; z += 6.2) {
+      k.lote(n++ === 1 ? "d_floor_tile_big_grate_open" : "d_floor_tile_big_grate", { x: 0, z, y: -0.012, scale: 0.5 });
+      for (let i = 0; i < 5; i++) k.caixa("#1c1f24", (rnd() - 0.5) * 2.6, 0.007, z + (rnd() - 0.5) * 2.6, 0.5 + rnd() * 0.6, 0.006, 0.06, { y: rnd() * 3 }); // o escorrido em volta
+    }
+  }
+}
+
 /** Enche a sala `id` por cima da cena já montada. `ocupado` é tudo o que a cena pôs no chão. */
 export function guarnecer(id: string, k: CenaKit, ocupado: Ocupado[], pilares: { x: number; z: number }[], tochas: { x: number; z: number }[]): void {
   const receita = RECEITAS[id];
@@ -424,4 +546,8 @@ export function guarnecer(id: string, k: CenaKit, ocupado: Ocupado[], pilares: {
 
   // 3. ESTRADO.
   emVoltaDoFogo(k, rnd, /^C[1-6]$/.test(id));
+
+  // 4. ALÇAPÃO e 5. PISTA central (sorteios próprios: mexer num não embaralha o resto da sala).
+  emVoltaDoAlcapao(k, id, semente("alcapao:" + id));
+  pista(k, id, semente("pista:" + id));
 }
