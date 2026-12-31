@@ -11,7 +11,7 @@ const HALF_ANGLE = Math.PI / 3; // cos 0,5 = o cone de acerto de skeleton.ts
 const SEGMENTS = 14;
 const LIFT = 0.05; // acima do piso (evita z-fighting)
 
-const mats = new WeakMap<Scene, { normal: StandardMaterial; unblock: StandardMaterial }>();
+const mats = new WeakMap<Scene, { normal: StandardMaterial; unblock: StandardMaterial; reza: StandardMaterial }>();
 
 function material(scene: Scene, hex: string, name: string): StandardMaterial {
   const m = new StandardMaterial(name, scene);
@@ -44,12 +44,12 @@ function buildFan(scene: Scene, name: string): Mesh {
   return m;
 }
 
-/** Contornos além do leque: o círculo do pisão e a faixa da investida (comprimento 1, em +z). */
-export type FormaTelegrafo = "leque" | "circulo" | "faixa";
+/** Contornos além do leque: o círculo do pisão, o da reza (verde: não fere, cura os mortos) e a faixa da investida (comprimento 1, em +z). */
+export type FormaTelegrafo = "leque" | "circulo" | "faixa" | "reza";
 const LARGURA_FAIXA = 1.9;
 function buildForma(scene: Scene, forma: FormaTelegrafo, name: string): Mesh {
   if (forma === "leque") return buildFan(scene, name);
-  const m = forma === "circulo" ? MeshBuilder.CreateDisc(name, { radius: 1, tessellation: 32 }, scene) : MeshBuilder.CreatePlane(name, { width: LARGURA_FAIXA, height: 1 }, scene);
+  const m = forma !== "faixa" ? MeshBuilder.CreateDisc(name, { radius: 1, tessellation: 32 }, scene) : MeshBuilder.CreatePlane(name, { width: LARGURA_FAIXA, height: 1 }, scene);
   if (forma === "faixa") m.position.y = 0.5;
   m.rotation.x = Math.PI / 2;
   m.bakeCurrentTransformIntoVertices();
@@ -73,7 +73,7 @@ export class GroundTelegraph {
     this.alcance = range;
     let set = mats.get(scene);
     if (!set) {
-      set = { normal: material(scene, "#ff5a2a", "telegrafo_mat"), unblock: material(scene, "#ffe2a0", "telegrafo_inq_mat") };
+      set = { normal: material(scene, "#ff5a2a", "telegrafo_mat"), unblock: material(scene, "#ffe2a0", "telegrafo_inq_mat"), reza: material(scene, "#74c9ae", "telegrafo_reza_mat") };
       mats.set(scene, set);
     }
     this.node = new TransformNode("telegrafo", scene);
@@ -101,7 +101,7 @@ export class GroundTelegraph {
     if (forma !== this.forma || tamanho !== this.range) this.trocar(forma, tamanho);
     if (!this.shown) { this.node.setEnabled(true); this.shown = true; }
     const set = mats.get(this.scene)!;
-    const mat = unblockable ? set.unblock : set.normal;
+    const mat = forma === "reza" ? set.reza : unblockable ? set.unblock : set.normal;
     this.base.material = mat;
     this.fill.material = mat;
     this.node.position.set(x, y + LIFT, z);
@@ -110,10 +110,10 @@ export class GroundTelegraph {
       // O preenchimento cresce do centro até o alcance: quando encosta na borda, o golpe sai.
       const r = Math.max(0.15, progress) * this.range;
       this.fill.scaling.set(forma === "faixa" ? 1 : r, 1, r);
-      this.fill.visibility = forma === "circulo" ? 0.12 + 0.18 * progress : 0.22 + 0.3 * progress; // o círculo é grande: não pode apagar o piso
+      this.fill.visibility = forma === "circulo" || forma === "reza" ? 0.12 + 0.18 * progress : 0.22 + 0.3 * progress; // o círculo é grande: não pode apagar o piso
     } else {
       this.fill.scaling.set(forma === "faixa" ? 1 : this.range, 1, this.range);
-      this.fill.visibility = forma === "circulo" ? 0.42 : 0.75;
+      this.fill.visibility = forma === "circulo" || forma === "reza" ? 0.42 : 0.75;
     }
   }
 

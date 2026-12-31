@@ -155,6 +155,10 @@ export class CombatDirector {
   ferirArea(x: number, z: number, raio: number, dano: number, f: FeridaDeArea = {}): number {
     return this.ferirSe((cx, cz, r) => Math.hypot(cx - x, cz - z) <= raio + r, x, z, dano, f);
   }
+  /** O cenário (não um morto) feriu a heroína. A guarda não ajuda; a esquiva, sim. */
+  ferirHeroi(dano: number): void {
+    this.onEnemyStrike(dano, true);
+  }
   /** Fere quem está na faixa de chão onde algo tombou. */
   ferirFaixa(x: number, z: number, dx: number, dz: number, comp: number, larg: number, dano: number, f: FeridaDeArea = {}): number {
     return this.ferirSe((cx, cz, r) => {

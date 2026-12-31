@@ -48,3 +48,21 @@ comportamento em `scenes/crypt/objetos.ts`, `actors/enemies/skeleton.ts` e `comb
   leva quem tocar [R] ou sair e voltar.
 - **Medida:** um jogador automático (reage a 20%, 55% e 85% dos golpes) percorre as sete câmaras. Alvo: o pior
   cai na câmara 6 ou 7, o médio termina com menos de 40% da vida em alguma delas.
+
+## Perigos das câmaras (rodada 3)
+
+O mural da antessala anunciava perigos que a câmara não tinha. Agora `scenes/crypt/perigos.ts` monta o que
+`CamaraDef.perigos` lista. Todos avisam antes e todos ferem também os mortos.
+
+| Perigo | Câmara | Aviso | O que faz |
+|---|---|---|---|
+| `chao_cede` | C3 | laje rachada; treme 0,95 s sob a heroína | cai e fere (22); mortos em volta levam 45; volta em 7 s. Quem cai é posto na beira |
+| `colunas_moveis` | C4 | treme antes de partir | duas mós correm 4,6 m/s no trilho e param 2,1 s em cada ponta (24; mortos 40) |
+| `grades_quentes` | C4 | acende por 1,6 s | sopra fogo a cada 7,5 s, pelo mesmo `incendiar()` dos barris |
+| `fissura_quente` | C6 | círculo de 1,15 s | só atinge quem luta na metade de fora da sala (14), a cada 6 s |
+| `arena_encolhe` | C7 | o anel fecha a 2,4 m/s | raio 13 na fase 2 e 10,5 na fase 3 (9 por 0,7 s fora). O centro anda para a Brasa: segurar [R] diante dela é sempre possível |
+
+O lugar de cada peça é procurado entre os colisores da sala, e os objetos vivos se acomodam em volta.
+
+`ui/dicas.ts` explica cada técnica e cada perigo em uma linha, uma vez por instalação, nunca duas juntas.
+Durante a luta o jogo não oferece ler inscrições: [R] fica livre para a Brasa e para os gestos.

@@ -72,6 +72,8 @@ import {
   playGuardianVoice,
   CombatDirector,
   ObjetosVivos,
+  Perigos,
+  Dicas,
   OBJETOS,
   Falas,
   playObjeto,
@@ -308,6 +310,7 @@ async function main(): Promise<void> {
       clear: () => combat.clearEnemies(), // DEV: limpa a sala (libera o relicário)
       die: () => platform.events.emit("hero:died", {}), // DEV: derrota
       objetos: () => objetos, // DEV
+      perigos: () => perigos, // DEV
       ficha, // DEV: a ficha viva (nível, itens, missões)
       recalcular: () => recalcularHeroi(),
       xp: (n: number) => ganharXp(n),
@@ -374,6 +377,8 @@ async function main(): Promise<void> {
   let fragments = 0; // estilhas de Brasa recuperadas até agora
   let fragmentTaken = false; // estilha do andar atual já recuperada?
   const readShown = new Set<string>(); // inscrições/pergaminhos já lidos neste andar
+  const dicas = new Dicas((t, ms) => gameHud.toast(t, ms));
+  let perigos: Perigos | null = null; // o que o mural anuncia: chão que cede, mós, grades, fissura, anel
   let objetos: ObjetosVivos | null = null; // o que se quebra, acende, tomba e vasculha nesta sala
   const falas = new Falas(document.body);
   const NOME_SEC = 0.9; // segurar [R] junto de quem está de joelhos
@@ -622,6 +627,8 @@ async function main(): Promise<void> {
     corpoLembrado = null;
     objetos?.dispose();
     objetos = null;
+    perigos?.dispose();
+    perigos = null;
     falas.limpar();
     nomeando = { quem: null, t: 0 };
     combat.setCenario(null);
@@ -645,10 +652,17 @@ async function main(): Promise<void> {
     if (!def.antessala) {
       const b = room.enemyBounds;
       const salaId = (def.lateral?.id ?? `C${def.index + 1}`) as SalaId;
-      objetos = new ObjetosVivos(scene, OBJETOS[salaId], b.maxX + 1.5, -b.minZ + 1.5, b, [
+      const evitar = [
         { x: room.spawn.x, z: room.spawn.z, r: 2.6 }, { x: room.exit.x, z: room.exit.z, r: room.exit.radius + 0.4 }, { x: room.brazier.x, z: room.brazier.z, r: 3 },
         ...room.readables.map((r) => ({ x: r.x, z: r.z, r: 0.7 })),
-      ], room.brazier, {
+      ];
+      // O que o mural anunciou: montado antes dos objetos, que se acomodam em volta.
+      perigos = new Perigos(scene, def.lateral ? [] : CAMARAS[def.index]!.perigos, b, evitar, {
+        combate: combat, objetos: () => objetos, heroi: () => hero.position, faseDoChefe: () => currentBoss?.currentPhase ?? 1, som: playObjeto, brasaZ: room.brazier.z,
+        ensinar: (id) => dicas.ensinar(id),
+        levar: (x, z) => hero.teleport(new Vector3(Math.max(b.minX, Math.min(b.maxX, x)), 1.2, Math.max(b.minZ, Math.min(b.maxZ, z)))),
+      });
+      objetos = new ObjetosVivos(scene, OBJETOS[salaId], b.maxX + 1.5, -b.minZ + 1.5, b, [...evitar, ...perigos.zonas], room.brazier, {
         combate: combat,
         som: playObjeto,
         achou: (o, i) => {
@@ -1369,7 +1383,7 @@ async function main(): Promise<void> {
   /** Leitura de inscrições/pergaminhos: perto + [R] mostra a lore (uma vez por texto). */
   const updateReadables = (): void => {
     nearReadable = null;
-    if (!currentRoom || descending || defeated || !gameActive) return;
+    if (!currentRoom || descending || defeated || !gameActive || combat.emLuta || combat.bossActive) return; // ninguém lê parede no meio da luta
     for (const rd of currentRoom.readables) {
       if (readShown.has(rd.text)) continue;
       if (Math.hypot(hero.position.x - rd.x, hero.position.z - rd.z) <= 2.3) { nearReadable = rd; break; }
@@ -1655,6 +1669,8 @@ async function main(): Promise<void> {
     // O diretor avança hit stop + alvos e devolve o dt de combate (0 no freeze) do herói.
     const combatDt = combat.update(dt * devTimeScale);
     objetos?.update(combatDt);
+    perigos?.update(combatDt);
+    for (const m of combat.mortos) if (m.tecnicaEmCurso) dicas.ensinar(m.tecnicaEmCurso.tipo);
     hero.update(combatDt, input, camera);
     drinkFx.update(dt, hero.position);
     if (hero.combat.buffActive !== potFx.furia) { potFx.furia = hero.combat.buffActive; updatePotionHud(); }

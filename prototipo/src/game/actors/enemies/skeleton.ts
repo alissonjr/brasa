@@ -956,6 +956,9 @@ export class Skeleton implements CombatTarget {
         this.telegraph ??= new GroundTelegraph(this.scene, this.stats.attackRange);
         const p = tec.tipo === "investida" ? this.partida : root.position;
         this.telegraph.update(this.attack.current, this.attack.phaseProgress, p.x, p.y, p.z, this.attackDir.x, this.attackDir.z, this.attackUnblockable_, tec.tipo === "pisao" ? "circulo" : "faixa", tec.tamanho);
+      } else if (tec?.tipo === "reza") {
+        this.telegraph ??= new GroundTelegraph(this.scene, this.stats.attackRange);
+        this.telegraph.update(this.attack.current, this.attack.phaseProgress, root.position.x, root.position.y, root.position.z, 0, 1, false, "reza", 2.4);
       } else if (beh !== "ranged" && !tec) {
         this.telegraph ??= new GroundTelegraph(this.scene, this.stats.attackRange);
         this.telegraph.update(this.attack.current, this.attack.phaseProgress, root.position.x, root.position.y, root.position.z, this.attackDir.x, this.attackDir.z, this.attackUnblockable_);
@@ -1062,6 +1065,11 @@ export class Skeleton implements CombatTarget {
     } else if (t.tipo === "brasa") this.tiros.push({ ...o, dx: dx / dist, dz: dz / dist, cai: { x: p.x + dx, z: p.z + dz, r: t.tamanho } });
     else if (t.tipo === "reza") this.rezou = true;
     return t.tipo === "investida" || t.tipo === "pisao";
+  }
+
+  /** Técnica sendo preparada agora (para ensinar na primeira vez). */
+  get tecnicaEmCurso(): Tecnica | null {
+    return this.tec && this.attack.isBusy ? this.tec : null;
   }
 
   private startOverhead(dirX: number, dirZ: number, tec: Tecnica | null = null): void {
