@@ -388,7 +388,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   const P = cache!;
   // Passe de profundidade enxuto (SSAO + edge-detect): olhos, orbe, pedacos de arma e chamas saem do passe;
   // o cenario estatico entra como UM proxy (criado no fim da montagem). Ver engine/rendering/depthPass.ts.
-  if (scene.activeCamera) installDepthPass(scene, scene.activeCamera, { skipName: /^(Clone of )?(olhos|brasa_mao_orb)$/ });
+  if (scene.activeCamera) installDepthPass(scene, scene.activeCamera, { skipName: /^(Clone of )?(olhos|brasa_mao_orb|grip|cajado\w+)$/ });
   // PLANTA do andar (forma/dimensoes). A geometria abaixo deriva dela; o dressing por
   // tipo (clusters) se ajusta a HALFX/HALFZ e ao z do altar (AZ).
   const L = pickLayout(def);
