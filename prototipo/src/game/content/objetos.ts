@@ -1,3 +1,4 @@
+import { narrar } from "./narrativa";
 import type { MissaoId } from "../rpg/missoes";
 
 /**
@@ -35,7 +36,7 @@ const cama = (x: number, z: number, texto: string, cinza = 2, cura = false): Obj
 /** O braseiro comum de cada câmara: atiçado ou golpeado no meio da luta, cospe brasas. */
 const BRASEIRO: ObjetoDef = { tipo: "fixo", forma: "braseiro", u: 0, v: 0 };
 
-export const OBJETOS: Record<SalaId, ObjetoDef[]> = {
+export const OBJETOS: Record<SalaId, ObjetoDef[]> = narrar({
   C1: [
     o("candeeiro", -0.42, -0.3), o("candeeiro", 0.42, 0.18), o("barril", 0.5, -0.45), o("caixote", -0.5, 0.05), o("caixote", 0.4, -0.2),
     o("tomba", -0.5, 0.35, { forma: "lapide" }),
@@ -114,4 +115,4 @@ export const OBJETOS: Record<SalaId, ObjetoDef[]> = {
     v("gaveteiro", 0.55, -0.2, "Quarenta moldes de vidro, um por mão. O mais novo tem o teu tamanho e a data de amanhã.", 10),
     v("bau", -0.55, 0.38, "Pavios e óleo bom. Vasco escreveu na tampa: “Sobrou. Graças.”", 6, true),
   ],
-};
+});

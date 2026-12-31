@@ -1,3 +1,4 @@
+import { narrar } from "../content/narrativa";
 import type { Ficha } from "./ficha";
 import type { MissaoId } from "./missoes";
 import { NOMEADOS } from "./bestiario";
@@ -80,7 +81,7 @@ function comMissao(m: MissaoId, d: Omit<Lembrado, "inicio" | "partiu" | "nos"> &
   };
 }
 
-export const LEMBRADOS: Lembrado[] = [
+export const LEMBRADOS: Lembrado[] = narrar([
   {
     id: "nuno", andar: 0, nome: "Nuno", titulo: "o porteiro", modelo: "morto_aldeao", tinta: "#e2b48c", altura: 1.74,
     partiu: () => false,
@@ -181,7 +182,7 @@ export const LEMBRADOS: Lembrado[] = [
     lembra: ["Fico. Se é para dividir o fogo, vais precisar de lanterna para muita gente. Pequena. Cabe na mão."],
     depois: ["Já fiz trinta. Pequenas, olha. Uma por pessoa. Se der certo, ninguém mais precisa carregar tudo."],
   }),
-];
+]);
 
 const POR_ID = new Map(LEMBRADOS.map((l) => [l.id, l]));
 export const lembrado = (id: string): Lembrado | undefined => POR_ID.get(id);
@@ -195,7 +196,7 @@ export function lembradoDoAndar(andar: number, f: Ficha): Lembrado | null {
 export const opcoesDe = (no: No, f: Ficha): Opcao[] => no.opcoes.filter((o) => !o.se || o.se(f));
 
 /** A carta de Marta: abre sozinha ao chegar ao Limiar (A7), se Nuno a entregou. */
-export const CARTA_DE_MARTA: string[] = [
+export const CARTA_DE_MARTA: string[] = narrar([
   "Cinza,",
   "Se estás lendo, chegaste mais longe do que Vésper e tão longe quanto eu.",
   "Eu não voltei porque era forte. Voltei porque não sobrou fagulha para ficar. Deixei um pedaço com cada um que me disse o nome, e quando cheguei à grade e vi quem estava lá embaixo, eu não tinha mais nada para dar. Tive vergonha por vinte anos.",
@@ -204,4 +205,4 @@ export const CARTA_DE_MARTA: string[] = [
   "Não fiques lá por mim. Eu já estou velha, e está menos frio do que eu dizia.",
   "Pergunta o nome dela.",
   "Marta",
-];
+]);

@@ -139,3 +139,9 @@ html.high-contrast .tal, html.high-contrast .peca--vista { background: #000; bor
 .fala--nome { font-style: normal; font-weight: 600; font-size: 18px; color: #ffc98a; }
 html.ui-open .fala { visibility: hidden !important; }
 .ficha__devolvidos { grid-column: 1 / -1; }
+/* Telas baixas (notebook de 720 a 780 px): a ficha cabe inteira, sem rolar nem cortar o último degrau. */
+@media (max-height: 800px) {
+  .ficha { height: 95vh; gap: var(--sp-3); padding: var(--sp-4) var(--sp-6) var(--sp-3); }
+  .ficha__soma dt, .ficha__soma dd { padding: 3px 0; }
+  .tal { min-height: 74px; padding: 8px 12px; }
+}

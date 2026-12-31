@@ -1,3 +1,4 @@
+import { narrar } from "../content/narrativa";
 import type { Bonus } from "./bonus";
 
 /**
@@ -21,7 +22,7 @@ export interface Talento {
   regra?: Regra;
 }
 
-export const TALENTOS: Talento[] = [
+export const TALENTOS: Talento[] = narrar([
   { id: "l1", linha: "lamina", degrau: 1, nome: "Pulso firme", efeito: "Os golpes de lâmina causam 10% a mais de dano.", bonus: { dano: 0.1 } },
   { id: "l2", linha: "lamina", degrau: 2, nome: "Passo longo", efeito: "O golpe alcança 0,3 m a mais.", bonus: { alcance: 0.3 } },
   { id: "l3", linha: "lamina", degrau: 3, nome: "Onde dói", efeito: "15% de chance de um golpe certeiro, com 60% a mais de dano.", bonus: { critico: 0.15 } },
@@ -34,7 +35,7 @@ export const TALENTOS: Talento[] = [
   { id: "c2", linha: "contragolpe", degrau: 2, nome: "Pele de cinza", efeito: "Recebe 10% a menos de dano.", bonus: { reducao: 0.1 } },
   { id: "c3", linha: "contragolpe", degrau: 3, nome: "Resposta", efeito: "Aparar na hora certa ou esquivar por um triz dá 35% de dano por 4 s.", regra: "resposta" },
   { id: "c4", linha: "contragolpe", degrau: 4, nome: "Segunda chama", efeito: "Uma vez por câmara, um golpe que mataria deixa a Acendedora com 30% da vida.", regra: "segunda_chama" },
-];
+]);
 
 const POR_ID = new Map(TALENTOS.map((t) => [t.id, t]));
 export const talento = (id: string): Talento | undefined => POR_ID.get(id);

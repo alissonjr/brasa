@@ -1,3 +1,4 @@
+import { narrar } from "../content/narrativa";
 import type { Bonus } from "./bonus";
 
 /**
@@ -19,7 +20,7 @@ export interface Item {
   metal?: string;
 }
 
-export const ITENS: Item[] = [
+export const ITENS: Item[] = narrar([
   // De partida
   { id: "bronze_da_ordem", lugar: "lamina", nome: "Bronze da Ordem", bonus: {}, metal: "#b98a4a",
     historia: "Toda Acendedora desce com uma. Marta afiou esta na véspera, com as mãos tremendo de frio, e não disse nada." },
@@ -51,7 +52,7 @@ export const ITENS: Item[] = [
     historia: "Vasco a poliu por quarenta anos sem saber de quem era. O fogo dentro dela nunca apagou de todo." },
   { id: "manto_de_vesper", lugar: "manto", nome: "Manto de Vésper", bonus: { dano: 0.08, folego: 20, reducao: 0.06 }, veste: "cinza",
     historia: "Rasgado no peito, onde a fagulha saiu. Alguém tentou costurar com a mão esquerda." },
-];
+]);
 
 const POR_ID = new Map(ITENS.map((i) => [i.id, i]));
 export const item = (id: string): Item | undefined => POR_ID.get(id);

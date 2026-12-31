@@ -82,6 +82,7 @@ export type { DialogoNo, DialogoOpcao } from "./ui/dialogo";
 export { abrirFicha } from "./ui/fichaUi";
 export type { AbaFicha } from "./ui/fichaUi";
 export { ObjetosVivos } from "./scenes/crypt/objetos";
+export { nar } from "./content/narrativa";
 export { Dicas } from "./ui/dicas";
 export { Perigos } from "./scenes/crypt/perigos";
 export type { Gesto } from "./scenes/crypt/objetos";

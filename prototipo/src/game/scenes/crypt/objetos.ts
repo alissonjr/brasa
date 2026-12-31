@@ -553,6 +553,7 @@ export class ObjetosVivos implements CenarioReativo {
     no.parent = this.raiz;
     no.position.set(x, 0, z);
     const nos: AbstractMesh[] = [];
+    const feixes: [Mesh[], Mesh[]] = [[], []];
     const n = Math.max(5, Math.round(r * 9));
     for (let i = 0; i < n; i++) {
       const a = i * 2.4, d = r * 0.85 * Math.sqrt(i / n);
@@ -560,6 +561,22 @@ export class ObjetosVivos implements CenarioReativo {
       const m = this.novaChama(no, 0.16 + e * 0.3, e);
       m.position.x = Math.cos(a) * d;
       m.position.z = Math.sin(a) * d;
+      m.scaling.set(e * 1.15, e * 1.3, e * 1.15);
+      m.parent = null;
+      feixes[i % 2]!.push(m);
+    }
+    // Dois feixes por fogo, cada um numa malha: tremulam em tempos diferentes e custam 2 desenhos, não 10.
+    const glow = this.scene.getGlowLayerByName("glow");
+    for (const f of feixes) {
+      const m = Mesh.MergeMeshes(f, true, true);
+      if (!m) continue;
+      m.name = "chamas";
+      m.parent = no;
+      m.material = this.matChama;
+      m.isPickable = false;
+      m.metadata = { noOutline: true, noDepth: true, e: 0.87, s: Math.random() * 6 };
+      glow?.addIncludedOnlyMesh(m);
+      m.onDisposeObservable.add(() => glow?.removeIncludedOnlyMesh(m));
       nos.push(m);
     }
     const luz = createLightPool(this.scene, { radius: r * 2.2, color: "#ff7a28", alpha: 0.6, y: 0.21 });

@@ -1,3 +1,4 @@
+import { narrar } from "../content/narrativa";
 import type { SkeletonKind } from "../actors/enemies/skeleton";
 
 /**
@@ -15,7 +16,7 @@ export interface Voz {
   gente: [nome: string, lembranca: string][];
 }
 
-export const VOZES: Record<SkeletonKind, Voz> = {
+export const VOZES: Record<SkeletonKind, Voz> = narrar({
   minion: {
     rotina: ["Onde pus a lamparina?", "Já vai amanhecer. Já vai.", "Contei as crianças. Contei de novo.", "Frio nos pés."],
     nota: ["Calor. Tu tens calor.", "Fecha a porta!"], fogo: "Quente! Quente!", luz: "Assim. Assim está bom.", joelho: "Como era... como me chamavam?",
@@ -71,7 +72,7 @@ export const VOZES: Record<SkeletonKind, Voz> = {
     nota: ["Luz! Luz em baixo!", "Uma a mais. Tem uma a mais."], fogo: "Doze. Treze. Catorze!", luz: "Uma. Pelo menos uma.", joelho: "Perdi a conta.",
     gente: [["Pero", "Sabia de quem era cada janela."], ["Sancha", "Acendia a dela mais cedo, para ele ter o que contar."], ["Martim", "Contou até zero e ficou no posto."]],
   },
-};
+});
 
 /** De quantos em quantos nomes devolvidos a Acendedora ganha um ponto de atributo. */
 export const NOMES_POR_PONTO = 5;

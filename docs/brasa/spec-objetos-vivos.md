@@ -66,3 +66,9 @@ O lugar de cada peça é procurado entre os colisores da sala, e os objetos vivo
 
 `ui/dicas.ts` explica cada técnica e cada perigo em uma linha, uma vez por instalação, nunca duas juntas.
 Durante a luta o jogo não oferece ler inscrições: [R] fica livre para a Brasa e para os gestos.
+
+## Inglês
+
+A história é escrita em português nos dados e traduzida na leitura: `content/narrativa.ts` embrulha cada
+tabela e `content/narrativaEn.ts` guarda os pares. Ao mudar uma frase, mude a chave; `node
+tools/test_narrativa.mjs` acusa texto sem par e par sobrando.

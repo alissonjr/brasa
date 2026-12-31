@@ -1,3 +1,4 @@
+import { nar, narrar } from "../content/narrativa";
 import { NOME_DA_PRIMEIRA } from "./missoes";
 import type { Ficha, Final } from "./ficha";
 
@@ -17,15 +18,15 @@ export interface FinalDef {
   falta?: (f: Ficha) => string;
 }
 
-export const cenaFinal = (f: Ficha): string[] => [
+export const cenaFinal = (f: Ficha): string[] => narrar([
   "A Brasa está baixa. O lugar dela está vazio pela primeira vez.",
   f.sabeONome
     ? `Ela ainda está de joelhos ao teu lado. Quando ouviu “${NOME_DA_PRIMEIRA}”, levou a mão ao rosto, como quem confere se ainda está lá.`
     : "Ela ainda está de joelhos ao teu lado. Perguntou o teu nome. Tu não soubeste dizer o dela.",
   "Alguém precisa alimentar o fogo. É o que sempre se fez.",
-];
+]);
 
-export const FINAIS: FinalDef[] = [
+export const FINAIS: FinalDef[] = narrar([
   {
     id: "ficar", escolha: "Tomar o lugar dela.", peso: "O reino tem calor por mais uma geração.", titulo: "A que ficou",
     texto: [
@@ -47,7 +48,7 @@ export const FINAIS: FinalDef[] = [
   {
     id: "repartir", escolha: "Chamar os que lembram. Dividir o fogo.", peso: "Ninguém carrega tudo. Ninguém carrega só.", titulo: "O fogo repartido",
     se: (f) => f.podeRepartir,
-    falta: (f) => (f.sabeONome ? "Faltam mãos. Três dos Lembrados precisam estar acordados." : "Tu não sabes o nome dela. E faltam mãos."),
+    falta: (f) => nar(f.sabeONome ? "Faltam mãos. Três dos Lembrados precisam estar acordados." : "Tu não sabes o nome dela. E faltam mãos."),
     texto: [
       `“${NOME_DA_PRIMEIRA}”, Cinza diz outra vez, e desta vez a mulher responde. “Presente.”`,
       "Eles descem devagar, um por um, cada um com uma lanterna pequena na mão. Ninguém corre. Ninguém ali tem pressa há muito tempo. Um pega um pouco, passa ao seguinte. A Brasa não diminui. Lia tinha razão.",
@@ -56,5 +57,5 @@ export const FINAIS: FinalDef[] = [
       "Marta está sentada na boca do poço com uma manta nos ombros. “Demoraste”, ela diz. Cinza senta ao lado dela. Está amanhecendo.",
     ],
   },
-];
+]);
 export const finalDef = (id: Exclude<Final, "">): FinalDef => FINAIS.find((x) => x.id === id)!;

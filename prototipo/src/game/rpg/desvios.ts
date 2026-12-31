@@ -1,3 +1,4 @@
+import { narrar } from "../content/narrativa";
 import type { Grupo } from "../content/descida";
 import type { MissaoId } from "./missoes";
 
@@ -19,7 +20,7 @@ export interface Desvio {
   formacao: Grupo[];
 }
 
-export const DESVIOS: Desvio[] = [
+export const DESVIOS: Desvio[] = narrar([
   {
     id: "arquivo", andar: 1, nome: "O Arquivo", eco: "Copistas curvados sobre folhas em branco. Ainda escrevem.",
     kind: "salao", planta: { halfX: 12, halfZ: 12, pilares: "nenhum" },
@@ -66,6 +67,6 @@ export const DESVIOS: Desvio[] = [
       { id: "g2", quando: { tipo: "apos", grupo: "g1", atrasoSec: 1.5 }, mortos: ["antigo", "espreitador", "warrior"], de: "norte", onda: 2 },
     ],
   },
-];
+]);
 
 export const desvio = (id: MissaoId): Desvio => DESVIOS.find((d) => d.id === id)!;

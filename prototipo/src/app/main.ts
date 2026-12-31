@@ -74,6 +74,7 @@ import {
   ObjetosVivos,
   Perigos,
   Dicas,
+  nar,
   OBJETOS,
   Falas,
   playObjeto,
@@ -853,7 +854,7 @@ async function main(): Promise<void> {
         if (!combat.bossActive || currentBoss !== boss) return;
         if (!ficha.sabeONome) return gameHud.say("voz", T.falaGuardiao1, 5000);
         // Cinza sabe o nome: ela ouve, e já entra na luta abalada.
-        gameHud.say("voz", `“${NOME_DA_PRIMEIRA}”, tu dizes. Ela para. “...Alva. Faz tanto tempo.”`, 7000);
+        gameHud.say("voz", nar("“Alva”, tu dizes. Ela para. “...Alva. Faz tanto tempo.”"), 7000);
         boss.health.damage(boss.health.max * 0.2);
       }, 1400);
     } else {
@@ -1041,7 +1042,7 @@ async function main(): Promise<void> {
   const lerCarta = (): Promise<void> =>
     withModal(async () => {
       ficha.marcas.add("carta:lida");
-      await abrirDialogo({ nome: "", fala: CARTA_DE_MARTA, modo: "carta", opcoes: [{ texto: "Guardar a carta.", escolher: () => null }] });
+      await abrirDialogo({ nome: "", fala: CARTA_DE_MARTA, modo: "carta", opcoes: [{ texto: nar("Guardar a carta."), escolher: () => null }] });
     });
   /** A última escolha, diante da Brasa. */
   const escolherFinal = (): Promise<void> =>
@@ -1390,7 +1391,7 @@ async function main(): Promise<void> {
     }
     if (nearReadable && !gestoTexto && gestoSolto && input.isHeld("interact")) {
       gestoSolto = false;
-      gameHud.say("inscricao", nearReadable.text, 6500);
+      gameHud.say("inscricao", nar(nearReadable.text), 6500);
       readShown.add(nearReadable.text);
       if (marcarLido(`l:${lateral?.id ?? floorIndex}:${currentRoom.readables.indexOf(nearReadable)}`)) ganharXp(15);
       if (!lateral) markCodex(markRead(floorIndex + 1)); // inscrição lida: o decalque cai na Crônica
@@ -1478,7 +1479,7 @@ async function main(): Promise<void> {
           gameHud.toast(F("recebeu", { item: item(m.item)?.nome ?? "", k: teclaFicha() }), 4600);
           gameHud.say("inscricao", `${m.achado} ${m.pista}`, 11000);
           ganharXp(40);
-          if (!sabia && ficha.sabeONome) window.setTimeout(() => gameHud.say("eco", `Quatro letras. O clarear do dia. ${NOME_DA_PRIMEIRA}. Ela se chamava ${NOME_DA_PRIMEIRA}.`, 8000), 11400);
+          if (!sabia && ficha.sabeONome) window.setTimeout(() => gameHud.say("eco", nar("Quatro letras. O clarear do dia. Alva. Ela se chamava Alva."), 8000), 11400);
         }
       } else {
         fragments += 1;
@@ -2171,7 +2172,7 @@ async function main(): Promise<void> {
 
         // Confronto encenado: ao cair, o Guardião (a Primeira) sussurra a verdade (canon §0).
         if (DESCENT[floorIndex]?.boss && !lateral) {
-          gameHud.say("voz", ficha.sabeONome ? "Fala outra vez. O nome. Devagar." : T.falaGuardiao2, 6500);
+          gameHud.say("voz", ficha.sabeONome ? nar("Fala outra vez. O nome. Devagar.") : T.falaGuardiao2, 6500);
           ganharXp(120);
           markCodex(MARK_BOSS_DOWN); // o Guardião sussurrou a verdade: a Primeira entra na Crônica
         }
