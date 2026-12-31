@@ -30,6 +30,7 @@ import { buildFloorScape } from "./cryptDecor";
 import { buildCave } from "./cryptCave";
 import { applyGrade, createAtmosphere, temaLateral, themeFor } from "./cryptTheme";
 import { montarCena, temAltarProprio } from "./cenas";
+import { KIT_EXTRA, KIT_EXTRA_DIR } from "./kitExtra";
 import type { Desvio } from "../../rpg/desvios";
 import { antessalaTheme } from "./antessala/clima";
 import { buildAntessala } from "./antessala";
@@ -166,6 +167,9 @@ function kitRecolor(name: string, c0: Color3): Color3 {
     const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
     return new Color3(c.r * 0.28 + l * 0.72, c.g * 0.28 + l * 0.72, c.b * 0.28 + l * 0.72).scale(0.5); // tijolo apagado: o quente da tela e o fogo
   }
+  // A madeira do kit antigo (BrownDark) saia vinho-salmao ao lado da pedra fria e dos modelos novos
+  // (castanho). Puxa o vermelho para baixo e o verde/azul para cima: mesmo valor, matiz de madeira velha.
+  if (name === "BrownDark") return new Color3(c.r * 0.8, c.g * 1.2, c.b * 1.18);
   // FOTOGRAFIA: teto de valor. Osso, cal, papel e o metal dos suportes de tocha saiam brancos puros e
   // viravam o ponto mais claro do quadro, acima do fogo e da heroina. Acima do joelho a cor comprime
   // e puxa para um osso envelhecido: o branco da tela fica reservado para a chama.
@@ -230,6 +234,16 @@ async function ensurePieces(scene: Scene): Promise<Record<string, AssetContainer
   cache = {};
   PIECES.forEach((n, i) => (cache![n] = du[i]!));
   HALL.forEach((n, i) => (cache![n] = ha[i]!));
+  // Mobília de modelos (kitExtra.ts): opcional por arquivo, como os bichos; sem a peça, a cena segue sem ela.
+  await Promise.all(
+    KIT_EXTRA.map(async (n) => {
+      try {
+        cache![n] = await loadContainer(scene, KIT_EXTRA_DIR + n + ".glb");
+      } catch {
+        /* peça ausente: k.prop/k.lote ignoram o nome */
+      }
+    })
+  );
   // BICHOS (opcionais): carrega se o asset existir; ausencia nao quebra (try/catch por arquivo).
   await Promise.all(
     CRITTERS.map(async (n) => {
@@ -591,7 +605,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   // posicoes por tipo em batch() e, no flushBatches(), criamos UMA malha-base mesclada +
   // thin instances. Colisores (invisiveis, sem custo de draw call) sao criados a parte para
   // os props solidos. Props unicos (1 copia) continuam por placeProp() (clone).
-  type Spot = { x: number; z: number; y?: number; rotY?: number; scale?: number; collider?: boolean; tall?: boolean };
+  type Spot = { x: number; z: number; y?: number; rotY?: number; rotX?: number; rotZ?: number; scale?: number; collider?: boolean; tall?: boolean };
   const batches = new Map<string, { cast: boolean; spots: Spot[] }>();
   function batch(name: string, spot: Spot, cast = false): void {
     let b = batches.get(name);
@@ -642,7 +656,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
         b.spots.map((p) =>
           Matrix.Compose(
             new Vector3(p.scale ?? 1, p.scale ?? 1, p.scale ?? 1),
-            Quaternion.RotationYawPitchRoll(p.rotY ?? 0, 0, 0),
+            Quaternion.RotationYawPitchRoll(p.rotY ?? 0, p.rotX ?? 0, p.rotZ ?? 0),
             new Vector3(p.x, p.y ?? 0, p.z)
           )
         )

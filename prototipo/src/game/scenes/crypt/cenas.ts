@@ -17,7 +17,7 @@ export interface CenaKit {
   /** z do altar. */
   az: number;
   prop(nome: string, o: PropOpts): void;
-  lote(nome: string, o: { x: number; z: number; y?: number; rotY?: number; scale?: number; collider?: boolean }, sombra?: boolean): void;
+  lote(nome: string, o: { x: number; z: number; y?: number; rotY?: number; rotX?: number; rotZ?: number; scale?: number; collider?: boolean }, sombra?: boolean): void;
   cor(hex: string): StandardMaterial;
   caixa(cor: string, x: number, y: number, z: number, w: number, h: number, d: number, rot?: { x?: number; y?: number; z?: number }): void;
   cilindro(cor: string, x: number, y: number, z: number, h: number, dTopo: number, dBase: number, rot?: { x?: number; z?: number; y?: number }, lados?: number): void;
@@ -31,7 +31,9 @@ export interface CenaKit {
 }
 export type CenaPonto = Vector3;
 
-const PANO = "#a89a82", CORDA = "#7d6a48", MADEIRA = "#5b4029", TABUA = "#6f5236", FERRO = "#565a60", PEDRA = "#8d8a84", PEDRA_CLARA = "#b3ada2", PAPEL = "#cbbb97", COURO = "#4a3323", CARVAO = "#1d1b1b", LENCOL = "#c4b9a4", VERM = "#7a2c20", BRONZE = "#8a6a3c", OSSO = "#c9bda6", PALHA = "#8a7b55", TRAVESSEIRO = "#a39a88";
+/** Giro do modelo de cama para a cabeceira ficar a norte (+z). */
+const CAMA_GIRO = 0;
+const PANO = "#a89a82", CORDA = "#7d6a48", MADEIRA = "#5b4029", TABUA = "#6f5236", FERRO = "#565a60", PEDRA = "#8d8a84", PEDRA_CLARA = "#b3ada2", PAPEL = "#cbbb97", COURO = "#4a3323", CARVAO = "#1d1b1b", LENCOL = "#c4b9a4", VERM = "#7a2c20", BRONZE = "#8a6a3c", OSSO = "#c9bda6";
 
 // --- Peças que se repetem entre cenas ---
 /** Corpo amortalhado, deitado ao longo de z (ou girado). `aberta`: a mortalha vazia de quem levantou. */
@@ -59,26 +61,21 @@ function leito(k: CenaKit, x: number, z: number, rotY = 0, aberta = false): void
 function cama(k: CenaKit, x: number, z: number, cor = LENCOL): void {
   const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
   const lado = h > 0.5 ? 1 : -1;
-  k.caixa(MADEIRA, x, 0.2, z, 0.95, 0.3, 1.6);
-  k.caixa(MADEIRA, x, 0.5, z + 0.82, 0.95, 0.7, 0.08);
-  k.solido(x, z, 0.95, 1.6, 0.8);
-  if (h < 0.14) { k.caixa(PALHA, x, 0.37, z, 0.84, 0.06, 1.4); return; } // só o enxergão: a manta foi levada
+  k.lote("d_bed_frame", { x, z, scale: 0.6, rotY: CAMA_GIRO }, true);
+  k.solido(x, z, 0.95, 1.7, 0.8);
+  if (h < 0.14) { k.lote("f_pillow_A", { x: x - lado * 0.8, z: z + 0.4, scale: 0.7, rotY: h * 20 }); return; } // cama como ficou; o travesseiro extra no chão
   if (h < 0.42) {
     // Manta puxada: metade na cama, metade escorrendo para o chão.
-    k.caixa(cor, x + lado * 0.2, 0.4, z - 0.2, 0.6, 0.12, 1.0, { y: lado * 0.16 });
-    k.caixa(cor, x + lado * 0.62, 0.2, z - 0.3, 0.1, 0.42, 0.8, { y: lado * 0.16, z: lado * 0.22 });
+    k.caixa(cor, x + lado * 0.2, 0.47, z - 0.25, 0.6, 0.06, 0.9, { y: lado * 0.16 });
+    k.caixa(cor, x + lado * 0.56, 0.24, z - 0.3, 0.08, 0.46, 0.8, { y: lado * 0.16, z: lado * 0.22 });
     k.caixa(cor, x + lado * 0.86, 0.04, z - 0.36, 0.5, 0.06, 0.7, { y: lado * 0.3 });
-    k.caixa(TRAVESSEIRO, x - lado * 0.1, 0.44, z + 0.5, 0.58, 0.15, 0.32, { y: -lado * 0.35 });
     return;
   }
-  k.caixa(cor, x, 0.4, z - 0.12, 0.88, 0.14, 1.25);
-  if (h > 0.86) k.caixa(TRAVESSEIRO, x - lado * 0.75, 0.07, z + 0.3, 0.56, 0.14, 0.32, { y: lado * 0.7 }); // travesseiro no chão
-  else k.caixa(TRAVESSEIRO, x, 0.44, z + 0.58, 0.62, 0.16, 0.34, { y: (h - 0.6) * 0.5 });
+  k.caixa(cor, x, 0.47, z - 0.45, 0.84, 0.07, 0.62, { y: (h - 0.6) * 0.2 }); // a manta dela, dobrada aos pés
+  if (h > 0.86) k.lote("f_pillow_B", { x: x - lado * 0.8, z: z + 0.3, scale: 0.7, rotY: lado * 0.7 }); // travesseiro no chão
 }
-function lanterninha(k: CenaKit, x: number, z: number, y = 0, acesa = false, r = 1): void {
-  k.caixa(FERRO, x, y + 0.03 * r, z, 0.24 * r, 0.06 * r, 0.24 * r);
-  k.caixa(acesa ? "#ffb95c" : "#3d4148", x, y + 0.2 * r, z, 0.17 * r, 0.28 * r, 0.17 * r);
-  k.cilindro(FERRO, x, y + 0.4 * r, z, 0.12 * r, 0.03, 0.28 * r, undefined, 4);
+function lanterninha(k: CenaKit, x: number, z: number, y = 0, _acesa = false, r = 1): void {
+  k.lote("h_lantern_hanging", { x, z, y, scale: 0.36 * r, rotY: x * 3 + z });
 }
 function sino(k: CenaKit, x: number, z: number, h = 1.7): void {
   for (const s of [-1, 1]) k.caixa(MADEIRA, x + s * 0.75, h / 2, z, 0.14, h, 0.14);
@@ -88,16 +85,13 @@ function sino(k: CenaKit, x: number, z: number, h = 1.7): void {
   k.solido(x, z, 1.7, 0.5);
 }
 function pilhaDeLivros(k: CenaKit, x: number, z: number, n: number, y = 0): void {
-  const cores = [COURO, VERM, "#3f4a44", "#5a4a33"];
-  for (let i = 0; i < n; i++) k.caixa(cores[(i + Math.round(x * 3)) & 3]!, x + Math.sin(i * 2.4) * 0.05, y + 0.06 + i * 0.12, z, 0.44, 0.11, 0.32, { y: i * 0.7 });
+  for (let i = 0; i < n; i++) k.lote("f_book_single", { x: x + Math.sin(i * 2.4) * 0.05, z, y: y + 0.105 + i * 0.2, scale: 0.7, rotY: i * 0.7 + x, rotZ: Math.PI / 2 });
 }
 function folhas(k: CenaKit, x: number, z: number, n: number, r = 1.2): void {
   for (let i = 0; i < n; i++) k.caixa(PAPEL, x + Math.cos(i * 2.4) * r * ((i % 5) / 4), 0.03 + (i % 3) * 0.008, z + Math.sin(i * 2.4) * r * ((i % 5) / 4), 0.3, 0.012, 0.42, { y: i * 1.3 });
 }
-function lapide(k: CenaKit, x: number, z: number, rotY = 0, h = 1.1, cor = PEDRA_CLARA): void {
-  k.caixa(PEDRA, x, 0.09, z, 0.95, 0.18, 0.5, { y: rotY });
-  k.caixa(cor, x, 0.18 + h / 2, z, 0.74, h, 0.18, { y: rotY });
-  k.cilindro(cor, x, 0.18 + h, z, 0.18, 0.74, 0.74, { x: Math.PI / 2, y: rotY }, 14);
+function lapide(k: CenaKit, x: number, z: number, rotY = 0, h = 1.1, branca = false): void {
+  k.lote(branca ? "h_grave_B" : "gravestone", { x, z, rotY, scale: (branca ? 0.62 : 0.7) * h }, true);
 }
 
 const CENAS: Record<string, (k: CenaKit) => void> = {
@@ -266,9 +260,10 @@ const CENAS: Record<string, (k: CenaKit) => void> = {
     for (const x of [-9, 9]) k.prop("bookcase", { x, z: Z - 1.2, rotY: Math.PI, sv: [1, 0.62, 1], collider: true });
     // Carteiras dos copistas, todas viradas para o altar, cada uma com sua folha em branco.
     for (const x of [-8.4, -5.8, 5.8]) for (const z of [-6.4, -2.6, 1.2]) {
-      k.caixa(TABUA, x, 0.72, z, 1.3, 0.1, 0.9, { x: 0.18 }); k.caixa(MADEIRA, x, 0.36, z, 0.9, 0.7, 0.12); k.solido(x, z, 1.2, 0.8, 1);
-      k.caixa(PAPEL, x, 0.81, z, 0.42, 0.02, 0.56, { x: 0.18 }); k.cilindro(CARVAO, x + 0.5, 0.86, z + 0.2, 0.14, 0.09, 0.12, undefined, 6);
-      k.caixa(MADEIRA, x, 0.24, z - 0.95, 0.6, 0.46, 0.4);
+      k.lote("d_table_small", { x, z, scale: 0.9, rotY: (x + z) * 0.05 }, true); k.solido(x, z, 0.9, 0.9, 1);
+      k.caixa(PAPEL, x, 0.915, z, 0.42, 0.02, 0.56, { y: (x - z) * 0.07 }); k.cilindro(CARVAO, x + 0.3, 0.97, z + 0.25, 0.14, 0.09, 0.12, undefined, 6);
+      if ((Math.round(x + z) & 1) === 0) k.lote("d_candle_melted", { x: x - 0.32, z: z + 0.28, y: 0.9, scale: 0.3 });
+      k.lote("d_stool", { x: x + ((Math.round(x * 3 + z) % 3) - 1) * 0.2, z: z - 0.95, scale: 0.8, rotY: x + z });
     }
     [[-10.4, -9], [-10.2, 6.4], [10.2, -9.4], [3.9, 9.6]].forEach(([x, z], i) => pilhaDeLivros(k, x!, z!, 5 + i));
     folhas(k, -7, 5, 16, 2.4); folhas(k, 7, -9, 12, 1.8);
@@ -281,19 +276,24 @@ const CENAS: Record<string, (k: CenaKit) => void> = {
     const { halfX: X } = k;
     // Fogão comprido ao norte-leste, com as panelas.
     k.caixa("#5d534b", X - 2, 0.5, 1.5, 1.8, 1.0, 7.5); k.solido(X - 2, 1.5, 1.8, 7.5, 1.3);
-    [-1.2, 1.4, 4].forEach((z, i) => { k.cilindro(FERRO, X - 2, 1.32, z, 0.62, 1.05, 0.85, undefined, 12); k.cilindro(i === 1 ? "#8a5a34" : "#33302e", X - 2, 1.62, z, 0.04, 0.92, 0.92, undefined, 12); });
+    [-1.2, 1.4, 4].forEach((z, i) => k.lote(i === 1 ? "r_pot_A_stew" : i ? "r_pot_large" : "r_pot_B", { x: X - 2, z, y: 1.0, scale: i === 2 ? 0.62 : 0.85, rotY: Math.PI / 2 + i * 0.4 }, true));
+    k.lote("r_lid_large", { x: X - 2, z: 2.9, y: 1.0, scale: 0.6, rotY: 0.6 }); k.lote("r_pan_A", { x: X - 2.1, z: -2.6, y: 1.0, scale: 0.6, rotY: 2 }); k.lote("r_cuttingboard", { x: X - 1.9, z: 5.0, y: 1.0, scale: 0.5, rotY: 1.4 });
     k.caixa("#ff7a24", X - 2.93, 0.35, 1.4, 0.06, 0.3, 0.8); k.poca(X - 4.4, 1.4, 3, "#ff9a40", 0.45);
     // As mesas do refeitório, postas.
     for (const x of [-9.5, -5.4]) for (const z of [-5.5, 1.5]) {
-      k.prop("table", { x, z, collider: true });
-      for (const dx of [-0.5, 0.5]) k.cilindro(OSSO, x + dx, 0.98, z, 0.05, 0.4, 0.28, undefined, 10);
-      k.prop("bench", { x, z: z - 1.5, collider: true });
+      k.lote("d_table_long", { x, z, scale: 0.8, rotY: Math.PI / 2, collider: true }, true);
+      for (const dx of [-1.1, -0.37, 0.37, 1.1]) for (const dz of [-0.4, 0.4]) {
+        if ((Math.round(x + z + dx * 3 + dz * 5) & 3) === 0) continue; // lugar de quem levou o prato para a fila
+        k.lote((Math.round(dx * 7 + z) & 1) ? "r_bowl" : "d_plate", { x: x + dx, z: z + dz, y: 0.8, scale: 0.3, rotY: dx * 3 });
+      }
+      for (const s of [-1, 1]) k.lote("h_bench", { x, z: z + s * 1.25, scale: 1.0, collider: true }, true);
     }
     // A fila: pratos no chão, um atrás do outro, até o fogão.
-    for (let i = 0; i < 7; i++) k.cilindro(OSSO, 5 + i * 1.35, 0.05, -3.6 + Math.sin(i) * 0.2, 0.06, 0.44, 0.3, undefined, 10);
+    for (let i = 0; i < 7; i++) k.lote(i % 3 === 2 ? "r_bowl" : "d_plate", { x: 5 + i * 1.35, z: -3.6 + Math.sin(i) * 0.2, y: 0.01, scale: 0.4, rotY: i });
     k.prop("keg", { x: -X + 1.8, z: 6, rotY: Math.PI / 2, collider: true });
     for (const z of [3.2, 4.4]) k.lote("barrel", { x: -X + 1.8, z, collider: true }, true);
     for (let i = 0; i < 5; i++) k.cilindro("#8a7a58", -X + 2.2 + (i % 2) * 0.8, 0.3, -8.6 + i * 0.35, 0.6, 0.3, 0.6, undefined, 8);
+    k.lote("r_crate_onions", { x: -X + 1.8, z: 0.6, scale: 0.5, rotY: 0.1, collider: true }, true); k.lote("r_crate_potatoes", { x: -X + 1.9, z: -0.7, scale: 0.5, rotY: -0.15, collider: true }, true); k.lote("r_crate_carrots", { x: -X + 1.85, z: 0.0, y: 0.43, scale: 0.5, rotY: 0.3 });
     k.ler(4.6, -2.6, "Pratos no chão, um atrás do outro, até o fogão. Ninguém furou a fila.");
     k.ler(X - 3.8, 4.0, "Rol na parede: “Benta sem cebola. Duarte repete. Rui, caldo ralo por causa do peito.” A panela do meio está morna.");
     k.ler(-7.4, -2, "Mesa posta para quarenta. Contas os lugares duas vezes. Quarenta e um.");
@@ -311,7 +311,7 @@ const CENAS: Record<string, (k: CenaKit) => void> = {
     // Lápides à espera de entrega, em fila; a em branco, sozinha, na luz.
     for (let i = 0; i < 5; i++) lapide(k, X - 2.1, -6 + i * 2.1, -Math.PI / 2, 0.95 + (i % 3) * 0.15);
     for (let i = 0; i < 4; i++) lapide(k, -X + 2.1, -6 + i * 2.1, Math.PI / 2, 1.0 + (i % 2) * 0.2);
-    lapide(k, 4.8, Z - 6.4, -0.3, 1.5, "#cfc8ba"); k.poca(4.6, Z - 7.6, 2.6, "#ffd9a0", 0.55); k.lote("candle_triple", { x: 5.8, z: Z - 6.9 }); k.chama(5.8, 0.6, Z - 6.9, 0.26);
+    lapide(k, 4.8, Z - 6.4, -0.3, 1.3, true); k.poca(4.6, Z - 7.6, 2.6, "#ffd9a0", 0.55); k.lote("candle_triple", { x: 5.8, z: Z - 6.9 }); k.chama(5.8, 0.6, Z - 6.9, 0.26);
     // Cavalete, cinzéis, lascas.
     k.prop("table", { x: -X + 2.6, z: 3, rotY: Math.PI / 2, collider: true });
     for (let i = 0; i < 4; i++) k.cilindro(FERRO, -X + 2.6, 0.99, 2.3 + i * 0.4, 0.42, 0.04, 0.06, { z: Math.PI / 2 }, 5);
@@ -378,13 +378,14 @@ const ALTARES: Record<string, (k: CenaKit) => void> = {
   cozinha(k) {
     const z = k.az, y0 = 0.9;
     for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.5; k.caixa(FERRO, Math.cos(a) * 0.7, y0 + 0.4, z + Math.sin(a) * 0.7, 0.09, 0.9, 0.09, { z: -Math.cos(a) * 0.3, x: Math.sin(a) * 0.3 }); }
-    k.cilindro(FERRO, 0, y0 + 0.95, z, 0.85, 1.55, 1.0, undefined, 12); k.cilindro(FERRO, 0, y0 + 1.4, z, 0.08, 1.7, 1.7, undefined, 12);
-    k.cilindro("#7a5230", 0, y0 + 1.46, z, 0.04, 1.4, 1.4, undefined, 12);
+    k.lote("r_pot_large", { x: 0, z, y: y0 + 0.62, scale: 1.25, rotY: 0.2 }, true);
+    k.cilindro("#7a5230", 0, y0 + 1.5, z, 0.03, 1.2, 1.2, undefined, 14);
     k.cilindro(CARVAO, 0, y0 + 0.08, z, 0.14, 1.1, 1.3, undefined, 9); k.chama(0.2, y0 + 0.3, z - 0.2, 0.26); k.chama(-0.25, y0 + 0.28, z + 0.15, 0.2);
     k.caixa(MADEIRA, 1.7, y0 + 0.9, z + 0.3, 0.12, 1.8, 0.12); k.caixa(MADEIRA, 1.35, y0 + 1.74, z + 0.3, 0.8, 0.1, 0.1);
     k.cilindro(BRONZE, 1.05, y0 + 1.3, z + 0.3, 0.8, 0.05, 0.05, undefined, 5); k.cilindro(BRONZE, 1.05, y0 + 0.86, z + 0.3, 0.1, 0.3, 0.16, undefined, 8);
-    for (let i = 0; i < 6; i++) k.cilindro(OSSO, -1.8, y0 + 0.05 + i * 0.07, z + 0.2, 0.06, 0.42, 0.26, undefined, 10);
-    for (let i = 0; i < 3; i++) k.cilindro(OSSO, -2.5 + i * 0.1, y0 + 0.05 + i * 0.07, z - 0.5, 0.06, 0.42, 0.26, undefined, 10);
+    for (let i = 0; i < 6; i++) k.lote("r_bowl", { x: -1.8, z: z + 0.2, y: y0 + 0.08 + i * 0.07, scale: 0.4, rotY: i });
+    for (let i = 0; i < 3; i++) k.lote("r_bowl", { x: -2.5 + i * 0.1, z: z - 0.5, y: y0 + 0.08 + i * 0.07, scale: 0.4, rotY: i * 2 });
+    k.lote("r_lid_large", { x: 2.6, z: z - 0.6, y: y0 + 0.08, scale: 0.8, rotY: 0.7 });
     k.poca(0, z - 2.4, 3.4, "#ff9a40", 0.5);
     k.solido(0, z, 1.7, 1.7, 2.2);
   },
@@ -394,7 +395,7 @@ const ALTARES: Record<string, (k: CenaKit) => void> = {
     k.caixa(PEDRA, 0.3, y0 + 0.6, z + 0.2, 2.0, 1.2, 1.3, { y: 0.1 });
     k.caixa("#8d877a", 0.5, y0 + 1.4, z + 0.3, 1.2, 0.4, 0.9, { y: 0.16 });
     for (let c = 0; c < 4; c++) k.caixa("#4a463f", -0.72 + c * 0.02, y0 + 0.62, z - 0.28 + c * 0.3, 0.05, 0.6, 0.06, { y: 0.1 }); // furos de cunha
-    k.caixa("#cfc8ba", -1.25, y0 + 0.72, z - 0.35, 0.8, 1.45, 0.16, { x: -0.2, y: 0.25 }); // a lápide em branco, encostada
+    k.lote("h_grave_B", { x: -1.45, z: z - 0.5, y: y0 + 0.07, scale: 0.62, rotY: 0.3 }, true); // a lápide em branco, encostada
     k.cilindro(MADEIRA, 0.6, y0 + 1.66, z + 0.2, 0.6, 0.07, 0.07, { z: Math.PI / 2, y: 0.5 }, 6); k.caixa(FERRO, 0.86, y0 + 1.68, z + 0.06, 0.2, 0.16, 0.3, { y: 0.5 });
     k.cilindro(FERRO, -0.6, y0 + 0.04, z - 1.0, 0.44, 0.04, 0.07, { z: Math.PI / 2, y: 0.9 }, 5);
     for (let i = 0; i < 14; i++) k.caixa(PEDRA_CLARA, Math.sin(i * 3.1) * 2.4, y0 + 0.04, z - 0.9 + Math.cos(i * 1.9) * 1.0, 0.2, 0.08, 0.14, { y: i });
@@ -405,13 +406,12 @@ const ALTARES: Record<string, (k: CenaKit) => void> = {
   // A última cama, a maior, com a manta de retalhos; o cavalinho e a vela de quem velava.
   dormitorio(k) {
     const z = k.az, y0 = 0.9;
-    k.caixa(MADEIRA, 0, y0 + 0.22, z, 1.3, 0.34, 2.2, { y: Math.PI / 2 }); k.caixa(MADEIRA, -1.12, y0 + 0.6, z, 0.1, 0.9, 1.3);
-    k.caixa(TRAVESSEIRO, -0.7, y0 + 0.5, z, 0.4, 0.16, 0.8);
+    k.lote("d_bed_frame", { x: 0, z, y: y0 + 0.07, scale: 0.8, rotY: CAMA_GIRO - Math.PI / 2 }, true);
     const retalhos = ["#6b4a3a", "#56635a", "#7a6a3e", "#525e6e", "#7a3a30", "#5f566a"];
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) k.caixa(retalhos[(i * 2 + j * 3) % 6]!, -0.2 + i * 0.36, y0 + 0.44 + ((i + j) % 2) * 0.012, z - 0.4 + j * 0.4, 0.35, 0.08, 0.39);
-    for (let j = 0; j < 3; j++) k.caixa(retalhos[(j * 2 + 1) % 6]!, 1.16, y0 + 0.2, z - 0.4 + j * 0.4, 0.08, 0.44, 0.39, { z: -0.12 }); // a manta cai pelo pé da cama
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) k.caixa(retalhos[(i * 2 + j * 3) % 6]!, -0.2 + i * 0.36, y0 + 0.66 + ((i + j) % 2) * 0.012, z - 0.4 + j * 0.4, 0.35, 0.06, 0.39);
+    for (let j = 0; j < 3; j++) k.caixa(retalhos[(j * 2 + 1) % 6]!, 1.26, y0 + 0.36, z - 0.4 + j * 0.4, 0.06, 0.6, 0.39, { z: -0.12 }); // a manta cai pelo pé da cama
     k.caixa(TABUA, 1.9, y0 + 0.3, z - 0.9, 0.56, 0.2, 0.16, { y: 0.5 }); k.caixa(TABUA, 2.12, y0 + 0.5, z - 1.02, 0.13, 0.28, 0.13, { y: 0.5, z: -0.3 }); // cavalinho
-    k.cilindro(OSSO, -2.0, y0 + 0.16, z + 0.5, 0.32, 0.1, 0.12, undefined, 6); k.cilindro(BRONZE, -2.0, y0 + 0.02, z + 0.5, 0.04, 0.3, 0.3, undefined, 8); // a vela apagada com os dedos
+    k.lote("d_candle_melted", { x: -2.0, z: z + 0.5, y: y0 + 0.07, scale: 0.4 }); k.lote("d_stool", { x: -2.3, z: z - 0.7, y: y0 + 0.07, scale: 0.8, rotY: 0.4 }); // a vela apagada com os dedos, o banco de quem velava
     k.poca(0, z - 2.4, 3.2, "#cfd8ff", 0.3);
     k.solido(0, z, 2.3, 1.4, 1.6);
   },
@@ -421,10 +421,9 @@ const ALTARES: Record<string, (k: CenaKit) => void> = {
     k.cilindro(PEDRA, 0, y0 + 0.45, z, 0.9, 0.7, 0.95, undefined, 8); k.cilindro(PEDRA_CLARA, 0, y0 + 0.93, z, 0.08, 0.9, 0.9, undefined, 8);
     lanterninha(k, 0, z, y0 + 0.97, true, 1.5); k.chama(0, y0 + 1.36, z, 0.16);
     for (const s of [-1, 1]) {
-      k.caixa(FERRO, s * 2.0, y0 + 1.0, z + 0.4, 0.1, 2.0, 0.1); k.caixa(FERRO, s * 1.6, y0 + 1.96, z + 0.4, 0.9, 0.08, 0.08);
-      k.cilindro(FERRO, s * 1.25, y0 + 1.82, z + 0.4, 0.22, 0.03, 0.03, undefined, 4); // gancho vazio
+      k.lote("h_post", { x: s * 2.0, z: z + 0.4, y: y0 + 0.07, scale: 0.62, rotY: s > 0 ? Math.PI / 2 : -Math.PI / 2 }, true); // poste de gancho vazio
     }
-    lanterninha(k, -1.3, z - 0.8, y0, false, 1.1); k.caixa("#3d4148", 1.2, y0 + 0.12, z - 0.9, 0.2, 0.3, 0.2, { x: 1.4, y: 0.6 }); // uma apagada de pé, outra tombada
+    lanterninha(k, -1.3, z - 0.8, y0 + 0.07, false, 1.1); k.lote("h_lantern_hanging", { x: 1.2, z: z - 0.9, y: y0 + 0.2, scale: 0.4, rotY: 0.6, rotZ: Math.PI / 2 }); // uma apagada de pé, outra tombada
     k.poca(0, z - 2.2, 4.2, "#ffb050", 0.6);
     k.solido(0, z, 1.0, 1.0, 2.4);
   },
@@ -459,8 +458,8 @@ function lar(k: CenaKit, n: number): void {
   }
   const lado = n % 2 ? 1 : -1;
   if (n % 3 === 1) { k.caixa(PANO, lado * 2.9, y0 + 0.53, z + 0.5, 0.56, 0.1, 0.8, { y: 0.1 }); k.caixa(PANO, lado * 2.9, y0 + 0.6, z + 0.45, 0.5, 0.06, 0.5, { y: 0.4 }); } // manto dobrado no banco
-  if (n % 3 === 2) for (let i = 0; i < 3; i++) k.cilindro(OSSO, lado * (2.2 - i * 0.42), y0 + 0.05, z - 1.2 + (i % 2) * 0.25, 0.08, 0.34, 0.22, undefined, 8); // tigelas pousadas na borda
-  if (n % 3 === 0) { k.caixa(MADEIRA, lado * 1.9, y0 + 0.16, z - 1.3, 0.4, 0.32, 0.4, { y: 0.5 }); k.cilindro(MADEIRA, -lado * 2.0, y0 + 0.07, z - 1.4, 0.9, 0.08, 0.08, { z: Math.PI / 2, y: 0.7 }, 6); } // banquinho e atiçador
+  if (n % 3 === 2) for (let i = 0; i < 3; i++) k.lote(i === 1 ? "r_bowl_dirty" : "r_bowl", { x: lado * (2.2 - i * 0.42), z: z - 1.2 + (i % 2) * 0.25, y: y0 + 0.08, scale: 0.34, rotY: i }); // tigelas pousadas na borda
+  if (n % 3 === 0) { k.lote("d_stool", { x: lado * 1.9, z: z - 1.3, y: y0 + 0.07, scale: 0.75, rotY: 0.5 }); k.cilindro(MADEIRA, -lado * 2.0, y0 + 0.07, z - 1.4, 0.9, 0.08, 0.08, { z: Math.PI / 2, y: 0.7 }, 6); } // banquinho e atiçador
   for (let i = 0; i < 9; i++) k.caixa(CARVAO, Math.sin(i * 3.7 + n) * 1.7, y0 + 0.02, z - 0.6 + Math.cos(i * 2.3 + n) * 1.3, 0.14, 0.04, 0.1, { y: i }); // cinza e carvão espalhados
 }
 for (let n = 1; n <= 7; n++) ALTARES["C" + n] = (k) => lar(k, n);

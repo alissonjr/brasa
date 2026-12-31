@@ -1,0 +1,19 @@
+Creditos de assets - Brasa (CC0 1.0 Universal: uso livre, inclusive comercial, sem exigencia de
+atribuicao; creditamos por boa pratica).
+
+Pecas de quatro pacotes KayKit, de Kay Lousberg (www.kaylousberg.com), todos CC0 1.0 segundo o
+LICENSE.txt de cada repositorio (conferido em 2026-12-30):
+
+  d_*  KayKit : Dungeon Remastered 1.0   https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0
+  f_*  KayKit : Furniture Bits 1.0       https://github.com/KayKit-Game-Assets/KayKit-Furniture-Bits-1.0
+  h_*  KayKit : Halloween Bits 1.0       https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0
+  r_*  KayKit : Restaurant Bits 1.0      https://github.com/KayKit-Game-Assets/KayKit-Restaurant-Bits-1.0
+
+Baixados do GitHub (ramo main) em 2026-12-30. Uso: mobilia e objetos das salas (camas, mesas, bancos,
+baus, barris, caixotes, louca, panelas, talhas, livros, velas, lanternas, lapides).
+
+O que foi alterado: so a COR do atlas de cada pacote (madeira avermelhada vira castanho, azul e amarelo
+vivos viram vinho e ocre, branco vira barro claro, e um levante de gama para o material toon do jogo) e
+o nome do material. As malhas sao as originais. Receita reproduzivel: tools/kaykit_extra.py.
+As 31 pecas do Dungeon Remastered que ja estavam em public/assets/dungeon_kit/ receberam o mesmo atlas
+(tools/kaykit_extra.py --kit-antigo), para a madeira ser a mesma na sala toda.
