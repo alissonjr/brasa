@@ -26,7 +26,21 @@ export class ThirdPersonCamera {
   private readonly altaBeta = 0.82; // ~47 graus da vertical: vê o chão, esconde menos
   private readonly altaBetaMin = 0.7;
   private readonly altaBetaMax = 0.9;
-  private readonly altaRadius = 15;
+  // FOTOGRAFIA: 13 (era 15). A heroína ocupava ~60 px de 720; mais perto ela lê como personagem e a
+  // sala ainda cabe, porque o enquadramento passou a puxar para o centro da sala (ver `frameToward`).
+  private readonly altaRadius = 13;
+  // ENQUADRAMENTO: o alvo da câmera não fica cravado na heroína; desliza um pouco na direção do ponto
+  // de interesse da sala (o braseiro, o relicário). Perto da parede ela sai do centro do quadro e a
+  // sala ocupa a tela, em vez de metade do quadro mostrar a rocha de fora.
+  private readonly focus = new Vector3();
+  private hasFocus = false;
+  private readonly frameBias = 0.22; // fração da distância heroína->foco que o alvo anda
+  private readonly frameMax = 1.9; // teto em metros (a heroína nunca sai do terço central)
+  private readonly _desired = new Vector3();
+  // PLANO DE ABERTURA: ao entrar numa sala a câmera nasce mais longe e fecha devagar (dolly-in), o
+  // plano geral que apresenta o lugar antes do plano de jogo. Desligado com "reduzir movimento".
+  private readonly establishK = 1.22;
+  private establishing = false;
   private readonly defaultRadius = 6; // distância padrão (reaplicada a cada sala, view consistente)
   // Raio "desejado" (o que o jogador pediu via zoom/sala); o raio EFETIVO encurta sozinho
   // quando há parede entre o herói e a câmera (colisão manual, ver update). Sem isso, a
@@ -113,6 +127,30 @@ export class ThirdPersonCamera {
     });
   }
 
+  /**
+   * Ponto de interesse da sala (ou null para cravar na heroína). Só a câmera alta enquadra por ele;
+   * chamar ANTES de `snap` ao trocar de sala, para a câmera já nascer no enquadramento certo.
+   */
+  frameToward(point: { x: number; z: number } | null): void {
+    this.hasFocus = point !== null && this.alta;
+    if (point) this.focus.set(point.x, 0, point.z);
+  }
+
+  /** Alvo do quadro: a heroína (altura dos ombros) deslocada um pouco na direção do foco da sala. */
+  private framedTarget(heroPosition: Vector3): Vector3 {
+    const out = this._desired.copyFrom(heroPosition);
+    out.y += this.targetHeight;
+    if (this.hasFocus) {
+      const dx = (this.focus.x - heroPosition.x) * this.frameBias;
+      const dz = (this.focus.z - heroPosition.z) * this.frameBias;
+      const len = Math.hypot(dx, dz);
+      const k = len > this.frameMax ? this.frameMax / len : 1;
+      out.x += dx * k;
+      out.z += dz * k;
+    }
+    return out;
+  }
+
   /** Zoom com a roda do mouse (aproxima/afasta a câmera). */
   private setupWheelZoom(): void {
     this.canvas.addEventListener(
@@ -121,6 +159,7 @@ export class ThirdPersonCamera {
         e.preventDefault();
         // Passo proporcional à distância atual: zoom suave tanto perto quanto longe.
         // Ajusta o raio DESEJADO; o efetivo ainda encurta por colisão (ver update).
+        this.establishing = false; // o jogador assumiu o zoom: o dolly de abertura solta
         const step = Math.sign(e.deltaY) * this.desiredRadius * 0.12;
         this.desiredRadius = Scalar.Clamp(
           this.desiredRadius + step,
@@ -139,12 +178,17 @@ export class ThirdPersonCamera {
    * continua durante o hit stop (que congela só atacante e alvo, não a câmera).
    */
   update(targetPosition: Vector3, deltaSeconds: number): void {
-    const desired = targetPosition.add(new Vector3(0, this.targetHeight, 0));
+    const desired = this.framedTarget(targetPosition);
     const lerpFactor = 1 - Math.exp(-12 * deltaSeconds);
     Vector3.LerpToRef(this.smoothedTarget, desired, lerpFactor, this.smoothedTarget);
 
     if (!this.alta) this.resolveCollisionRadius(deltaSeconds);
-    else this.camera.radius += (this.desiredRadius - this.camera.radius) * (1 - Math.exp(-8 * deltaSeconds));
+    else {
+      // O dolly de abertura fecha devagar (~1,5 s); o zoom do jogador responde rápido como antes.
+      const rate = this.establishing ? 1.9 : 8;
+      this.camera.radius += (this.desiredRadius - this.camera.radius) * (1 - Math.exp(-rate * deltaSeconds));
+      if (this.establishing && Math.abs(this.camera.radius - this.desiredRadius) < 0.05) this.establishing = false;
+    }
 
     if (this.shakeAmp > 0.0006) {
       this.shakeAmp *= Math.exp(-deltaSeconds / 0.04); // decai a ~5% em ~0,12 s
@@ -168,14 +212,14 @@ export class ThirdPersonCamera {
    * reenquadra "atrás do herói, olhando para dentro da sala".
    */
   snap(targetPosition: Vector3, faceInto = true): void {
-    this.smoothedTarget.copyFrom(targetPosition);
-    this.smoothedTarget.y += this.targetHeight;
+    this.smoothedTarget.copyFrom(this.framedTarget(targetPosition));
     this.shakeAmp = 0;
     if (this.alta) {
       // Mantém o ângulo horizontal que o jogador escolheu ao trocar de sala (nada de a câmera
       // brigar com ele); a inclinação e o zoom voltam ao enquadramento padrão da sala.
       this.camera.beta = this.altaBeta;
-      this.camera.radius = this.altaRadius;
+      this.establishing = this.shakeEnabled;
+      this.camera.radius = this.altaRadius * (this.establishing ? this.establishK : 1);
       this.desiredRadius = this.altaRadius;
     } else if (faceInto) {
       // Enquadramento PADRÃO: idêntico em toda sala (atrás do herói, mesma distância/ângulo).

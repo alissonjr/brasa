@@ -4,7 +4,7 @@ import { themeFor, type FloorTheme } from "../cryptTheme";
 /**
  * CAMADA JOGO (Brasa). CLIMA da antessala: a casa de guarda da ordem. Parte do tema do andar
  * (rocha, pedra, acento, partículas: a identidade de cada andar não muda) e o torna mais ÍNTIMO e
- * QUENTE: névoa um pouco mais densa (o mundo é perto), o ar frio menos azul, a luz do braseiro
+ * QUENTE: névoa um pouco mais densa (o mundo é perto), o ar frio segue frio ate o braseiro acender, a luz do braseiro
  * segura mais o calor quando acende (`warmDrop` menor) e a etalonagem puxa os claros para o âmbar.
  */
 const mix = (a: string, b: string, t: number): string => {
@@ -17,8 +17,11 @@ export function antessalaTheme(index: number): FloorTheme {
   return {
     ...t,
     fog: { cold: mix(t.fog.cold, "#2a2018", 0.25), warm: mix(t.fog.warm, "#3a2414", 0.5), density: t.fog.density * 1.3 },
-    amb: { cold: mix(t.amb.cold, "#b89a78", 0.22), warm: mix(t.amb.warm, "#d8a878", 0.35), intensity: t.amb.intensity * 0.9, warmDrop: t.amb.warmDrop * 0.45 },
-    key: { diffuse: mix(t.key.diffuse, "#c8a888", 0.3), intensity: t.key.intensity * 0.92, warmDrop: t.key.warmDrop * 0.6 },
+    // FOTOGRAFIA: o frio da antessala voltou a ser frio (o ambar entrava ja no estado apagado e a virada
+    // do braseiro nao tinha contraste). Apagada: ambiente mais azul e mais baixo. Acesa: ambiente ambar
+    // que NAO cai (warmDrop negativo = sobe), para a sala inteira abrir junto com o braseiro.
+    amb: { cold: mix(t.amb.cold, "#7f9cc8", 0.35), warm: mix(t.amb.warm, "#e0a870", 0.5), intensity: t.amb.intensity * 0.78, warmDrop: -0.12 },
+    key: { diffuse: mix(t.key.diffuse, "#8fa6c8", 0.25), intensity: t.key.intensity * 0.86, warmDrop: -0.06 },
     pool: { torch: "#ffa850", accent: mix(t.pool.accent, "#ffb870", 0.5), warm: true },
     grade: {
       ...t.grade,

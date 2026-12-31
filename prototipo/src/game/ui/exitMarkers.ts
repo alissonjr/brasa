@@ -18,6 +18,8 @@ export interface ExitMarkerDef {
   key?: () => string;
   /** Só aparece a esta distância (m) ou menos. Ausente = sempre. */
   showWithin?: number;
+  /** Distância (m) a que nome e tecla aparecem. Ausente = 6 m (saídas). Numa sala pequena, 6 m é a sala toda. */
+  nearWithin?: number;
   x: number;
   y: number;
   z: number;
@@ -105,7 +107,7 @@ export class ExitMarkers {
       // O marcador gruda na borda se a saída sair da tela (indica a direção), longe das barras do HUD.
       e.root.style.left = `${Math.min(window.innerWidth - 40, Math.max(40, p.x))}px`;
       e.root.style.top = `${Math.min(window.innerHeight - 150, Math.max(150, p.y))}px`;
-      const near = dist <= NEAR_M;
+      const near = dist <= (e.def.nearWithin ?? NEAR_M);
       e.root.classList.toggle("near", near);
       const prog = progressOf?.(e.def.id) ?? (commit.id === e.def.id ? Math.min(1, commit.t / ROTA.commitSec) : 0);
       e.ring.style.strokeDashoffset = (RING_C * (1 - prog)).toFixed(2);

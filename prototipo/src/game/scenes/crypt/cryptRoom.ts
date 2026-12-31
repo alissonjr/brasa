@@ -29,7 +29,8 @@ import { pickLayout } from "./cryptLayouts";
 import { buildFloorScape } from "./cryptDecor";
 import { buildCave } from "./cryptCave";
 import { applyGrade, createAtmosphere, temaLateral, themeFor } from "./cryptTheme";
-import { montarCena } from "./cenas";
+import { montarCena, temAltarProprio } from "./cenas";
+import { KIT_EXTRA, KIT_EXTRA_DIR } from "./kitExtra";
 import type { Desvio } from "../../rpg/desvios";
 import { antessalaTheme } from "./antessala/clima";
 import { buildAntessala } from "./antessala";
@@ -164,7 +165,23 @@ function kitRecolor(name: string, c0: Color3): Color3 {
   const c = new Color3(Math.pow(c0.r, 0.62), Math.pow(c0.g, 0.62), Math.pow(c0.b, 0.62));
   if (name === "Red") {
     const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
-    return new Color3(c.r * 0.28 + l * 0.72, c.g * 0.28 + l * 0.72, c.b * 0.28 + l * 0.72).scale(0.58); // tijolo apagado: o quente da tela e o fogo
+    return new Color3(c.r * 0.28 + l * 0.72, c.g * 0.28 + l * 0.72, c.b * 0.28 + l * 0.72).scale(0.5); // tijolo apagado: o quente da tela e o fogo
+  }
+  // A madeira do kit antigo (BrownDark) saia vinho-salmao ao lado da pedra fria e dos modelos novos
+  // (castanho). Puxa o vermelho para baixo e o verde/azul para cima: mesmo valor, matiz de madeira velha.
+  if (name === "BrownDark") return new Color3(c.r * 0.8, c.g * 1.2, c.b * 1.18);
+  // O metal do kit (cesta das tochas, ferragens) e um cinza-azulado claro: ao lado da chama virava uma
+  // mancha amarelo-palida maior e mais clara que o proprio fogo. Ferro escuro: quem brilha e a chama.
+  if (name === "Metal") return new Color3(c.r * 0.4, c.g * 0.4, c.b * 0.42);
+  // FOTOGRAFIA: teto de valor. Osso, cal, papel e o metal dos suportes de tocha saiam brancos puros e
+  // viravam o ponto mais claro do quadro, acima do fogo e da heroina. Acima do joelho a cor comprime
+  // e puxa para um osso envelhecido: o branco da tela fica reservado para a chama.
+  const KNEE = 0.5;
+  const mx = Math.max(c.r, c.g, c.b);
+  if (mx > KNEE) {
+    const k = (KNEE + (mx - KNEE) * 0.3) / mx;
+    const over = Math.min(1, (mx - KNEE) / 0.5);
+    return new Color3(c.r * k * (1 - 0.02 * over), c.g * k * (1 - 0.06 * over), c.b * k * (1 - 0.16 * over));
   }
   return c;
 }
@@ -220,6 +237,16 @@ async function ensurePieces(scene: Scene): Promise<Record<string, AssetContainer
   cache = {};
   PIECES.forEach((n, i) => (cache![n] = du[i]!));
   HALL.forEach((n, i) => (cache![n] = ha[i]!));
+  // Mobília de modelos (kitExtra.ts): opcional por arquivo, como os bichos; sem a peça, a cena segue sem ela.
+  await Promise.all(
+    KIT_EXTRA.map(async (n) => {
+      try {
+        cache![n] = await loadContainer(scene, KIT_EXTRA_DIR + n + ".glb");
+      } catch {
+        /* peça ausente: k.prop/k.lote ignoram o nome */
+      }
+    })
+  );
   // BICHOS (opcionais): carrega se o asset existir; ausencia nao quebra (try/catch por arquivo).
   await Promise.all(
     CRITTERS.map(async (n) => {
@@ -251,6 +278,16 @@ export function setupCryptScene(scene: Scene, camera: Camera): CryptCtx {
   // Os olhos dos mortos (e o orbe da mao) pedem glow via addIncludedOnlyMesh, e cada malha incluida custa 1
   // draw call por ator no passe do glow. O halo de um olho de poucos pixels, visto da camera alta, nao
   // compensa: os olhos seguem emissivos no passe principal (pontos ciano), so sem o halo.
+  // FOTOGRAFIA: o halo usava a cor emissiva cheia e, somado por cima, lavava chamas e brasas num borrao
+  // branco-amarelo (o fogo lia como lampada, sem forma). O halo de fogo passa a ser um ambar baixo: a
+  // FORMA da chama (gradiente ambar->vermelho) fica no passe principal e o glow so a envolve.
+  glow.customEmissiveColorSelector = (mesh, _sub, material, result) => {
+    const em = (material as unknown as { emissiveColor?: Color3 }).emissiveColor;
+    if (mesh.name === "chamas") result.set(0.42, 0.17, 0.04, 1);
+    else if (mesh.name === "braseiro_brasas" && em) result.set(em.r * 0.45, em.g * 0.45, em.b * 0.45, 1); // apagadas, nao brilham
+    else if (em) result.set(em.r, em.g, em.b, 1);
+    else result.set(0, 0, 0, 1);
+  };
   const addGlowMesh = glow.addIncludedOnlyMesh.bind(glow);
   glow.addIncludedOnlyMesh = (mesh) => {
     if (/olhos/i.test(mesh.name)) return;
@@ -371,7 +408,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   const casters: AbstractMesh[] = [];
   // ignite (0..1): fator de aceso. Tochas de parede nascem 1 (sempre acesas); o BRASEIRO
   // nasce 0 (apagado) e sobe na virada frio->quente ao ser aceso.
-  const flames: { pos: Vector3; scale: number; light: PointLight | null; base: number; seed: number; ignite: number }[] = [];
+  const flames: { pos: Vector3; scale: number; light: PointLight | null; base: number; seed: number; ignite: number; stretch?: number }[] = [];
   let arenaDispose: (() => void) | undefined; // descarte extra da arena do Guardião (observer/glow)
   let decayWebMat: StandardMaterial | null = null; // teia de aranha (reuso por sala)
   let decayMossMat: StandardMaterial | null = null; // musgo/trepadeira (reuso por sala)
@@ -571,7 +608,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   // posicoes por tipo em batch() e, no flushBatches(), criamos UMA malha-base mesclada +
   // thin instances. Colisores (invisiveis, sem custo de draw call) sao criados a parte para
   // os props solidos. Props unicos (1 copia) continuam por placeProp() (clone).
-  type Spot = { x: number; z: number; y?: number; rotY?: number; scale?: number; collider?: boolean; tall?: boolean };
+  type Spot = { x: number; z: number; y?: number; rotY?: number; rotX?: number; rotZ?: number; scale?: number; collider?: boolean; tall?: boolean };
   const batches = new Map<string, { cast: boolean; spots: Spot[] }>();
   function batch(name: string, spot: Spot, cast = false): void {
     let b = batches.get(name);
@@ -622,7 +659,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
         b.spots.map((p) =>
           Matrix.Compose(
             new Vector3(p.scale ?? 1, p.scale ?? 1, p.scale ?? 1),
-            Quaternion.RotationYawPitchRoll(p.rotY ?? 0, 0, 0),
+            Quaternion.RotationYawPitchRoll(p.rotY ?? 0, p.rotX ?? 0, p.rotZ ?? 0),
             new Vector3(p.x, p.y ?? 0, p.z)
           )
         )
@@ -655,7 +692,10 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   function makeFlame(pos: Vector3, scale: number, lightInt: number, withLight: boolean): Flame {
     if (!flameBase) {
       const mat = new StandardMaterial("flameMat", scene);
-      mat.emissiveColor = new Color3(1, 0.66, 0.3); // o glow não lê a cor do vértice: sem isto o halo sai branco
+      // A cor final e emissivo x cor do vertice: com emissivo laranja a chama saia da cor do piso aceso e
+      // sumia no quadro. Emissivo claro, e o gradiente (ambar na base, vermelho na ponta) fica nos vertices.
+      mat.emissiveColor = new Color3(1, 0.9, 0.62);
+      mat.backFaceCulling = false; // o torno fecha com faces viradas para dentro: com o descarte a gota saia vazada // o glow não lê a cor do vértice: sem isto o halo sai branco
       mat.diffuseColor = Color3.Black();
       mat.specularColor = Color3.Black();
       mat.disableLighting = true;
@@ -666,7 +706,8 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
       const vc: number[] = [];
       for (let i = 1; i < vp.length; i += 3) {
         const h = Math.max(0, Math.min(1, (vp[i]! + 0.35) / 0.79));
-        vc.push(1, 1 - 0.72 * h, 0.75 * (1 - h) * (1 - h) + 0.05, 1);
+        // Base ambar (nao amarelo-branco): com o glow, a chama estourava para branco e lia como lampada.
+        vc.push(1, 0.88 - 0.52 * h, 0.5 * (1 - h) * (1 - h) + 0.05, 1);
       }
       base.setVerticesData("color", vc);
       base.material = mat;
@@ -830,7 +871,8 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   // --- Altar ao fundo (norte): estrado + degrau + braseiro (a Brasa). Antessala: sem altar. ---
   if (!def.antessala) {
   const daisMat = new StandardMaterial("matEstrado", scene);
-  daisMat.diffuseColor = Color3.FromHexString("#363b43");
+  // A pedra do estrado puxa um pouco para a pedra do andar (antes era o mesmo cinza em todas as salas).
+  daisMat.diffuseColor = Color3.Lerp(Color3.FromHexString("#363b43"), Color3.FromHexString(THEME.stone).scale(0.42), 0.4);
   daisMat.specularColor = Color3.Black();
   roomFlatMats.add(daisMat);
   const daisScale = L.daisScale;
@@ -859,23 +901,90 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
   stepM.receiveShadows = true;
   stepM.parent = roomRoot;
   solidBox(stepM, "colisor_degrau");
+  // CENARIO: o estrado era a mesma caixa em todas as salas. A colisao segue igual (a IA e a camera contam
+  // com ela); o que muda e a FORMA lida: cada sala ganha um acabamento proprio, com a mesma pedra.
+  const W = 8 * daisScale;
+  const trim = (name: string, w: number, h: number, d: number, x: number, y: number, z: number, rot?: { y?: number; z?: number; x?: number }): void => {
+    const m = MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
+    m.position.set(x, y, z);
+    m.rotation.set(rot?.x ?? 0, rot?.y ?? 0, rot?.z ?? 0);
+    m.material = daisMat;
+    m.receiveShadows = true;
+    m.isPickable = false;
+    m.parent = roomRoot;
+    ctx.shadow.addShadowCaster(m);
+    casters.push(m);
+  };
+  // O tampo deixa de ser uma laje lisa: lajotas encaixadas de tons vizinhos, uma ou outra afundada ou solta.
+  {
+    const base = daisMat.diffuseColor;
+    const tons = [0.86, 1.0, 1.12, 0.94].map((f, i) => { const m = new StandardMaterial("matEstradoLaje" + i, scene); m.diffuseColor = base.scale(f); m.specularColor = Color3.Black(); roomFlatMats.add(m); return m; });
+    const cols = Math.round(W / 1.34), lin = 3, lw = W / cols, ld = 4.5 / lin;
+    for (let i = 0; i < cols; i++) for (let j = 0; j < lin; j++) {
+      const hsh = Math.abs(Math.sin((i * 7.13 + j * 3.71 + def.index * 1.9) * 12.9898) * 43758.5453) % 1;
+      if (hsh < 0.1) continue; // lajota que falta: aparece a base
+      const m = MeshBuilder.CreateBox("estrado_lajota_tampo", { width: lw - 0.07, height: 0.05, depth: ld - 0.07 }, scene);
+      m.position.set(-W / 2 + lw * (i + 0.5) + (hsh - 0.5) * 0.03, 0.9 + (hsh > 0.9 ? 0.035 : 0.012), AZ - 2.25 + ld * (j + 0.5));
+      m.rotation.set(hsh > 0.9 ? 0.03 : 0, (hsh - 0.5) * 0.03, 0);
+      m.material = tons[Math.floor(hsh * 3.99)]!;
+      m.receiveShadows = true; m.isPickable = false; m.parent = roomRoot;
+    }
+  }
+  const forma = def.boss ? 4 : def.lateral ? (def.lateral.id.length + def.index) % 4 : def.index % 4;
+  if (forma === 0) {
+    // Marcos baixos nos quatro cantos, um deles partido.
+    for (const [sx, sz, h] of [[-1, -1, 0.7], [1, -1, 0.7], [-1, 1, 0.95], [1, 1, 0.4]] as const) trim("estrado_marco", 0.7, h, 0.7, sx * (W / 2 - 0.35), 0.9 + h / 2, AZ + sz * 1.9);
+    trim("estrado_marco_caido", 0.6, 0.45, 0.6, W / 2 + 0.7, 0.24, AZ + 2.4, { z: 0.5, y: 0.4 });
+  } else if (forma === 1) {
+    // Dois patamares: uma laje menor por cima, deslocada para o fundo, e rodape na frente.
+    trim("estrado_laje", W * 0.62, 0.22, 2.6, 0, 1.01, AZ + 0.7);
+    trim("estrado_rodape", W + 0.5, 0.3, 0.4, 0, 0.15, AZ - 2.35);
+  } else if (forma === 2) {
+    // Abas laterais mais baixas (o estrado desce em degraus para os lados) e uma quina desabada.
+    for (const sx of [-1, 1]) trim("estrado_aba", 1.3, 0.5, 3.6, sx * (W / 2 + 0.65), 0.25, AZ + 0.2);
+    trim("estrado_quina", 1.1, 0.5, 0.9, -(W / 2 + 0.3), 0.3, AZ - 2.2, { y: 0.5, z: 0.3 });
+    trim("estrado_quina", 0.6, 0.35, 0.5, -(W / 2 + 1.3), 0.17, AZ - 2.7, { y: 1.1 });
+  } else if (forma === 3) {
+    // Mureta de encosto ao fundo, com um vao no meio, e lajotas soltas na frente.
+    for (const sx of [-1, 1]) trim("estrado_mureta", W * 0.36, 0.75, 0.45, sx * W * 0.3, 1.27, AZ + 2.0);
+    trim("estrado_lajota", 1.0, 0.16, 0.8, W / 2 - 0.9, 0.08, AZ - 2.8, { y: 0.3 });
+    trim("estrado_lajota", 0.8, 0.14, 0.7, -(W / 2 - 1.6), 0.07, AZ - 3.0, { y: -0.5 });
+  } else {
+    // A sala da Primeira: anel de pedras de borda em volta do braseiro original, aberto para a entrada.
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI * (0.02 + (i / 8) * 0.96); // meia-lua pelo fundo
+      trim("estrado_anel", 0.9, 0.5 + (i % 3) * 0.2, 0.6, Math.cos(a) * 3.3, 1.15 + (i % 3) * 0.1, AZ + 0.2 + Math.sin(a) * 1.7, { y: -a + Math.PI / 2 });
+    }
+  }
   }
 
-  if (!def.antessala) placeProp(P.torch!, { x: 0, z: AZ, y: 0.9, collider: true });
+  // Sala esquecida com estrado proprio (cenas.ts): sem a tocha, o anel de caveiras e o ritual das camaras.
+  const altarProprio = !def.antessala && temAltarProprio(def.lateral?.id ?? "C" + (def.index + 1));
+  if (!def.antessala && !altarProprio) placeProp(P.torch!, { x: 0, z: AZ, y: 0.9, collider: true });
   const brazier = new Vector3(0, 0.9, AZ);
   // A BRASA do altar nasce APAGADA: só acende (frio->quente) quando a sala é limpa e a
   // Acendedora a reacende (setBrazierLit). As duas chamas laterais (offering) acompanham.
   // Antessala: a chama fica na bacia baixa do braseiro (antessala/braseiro.ts), no eixo da sala.
   const brazierFlame = def.antessala
-    ? makeFlame(new Vector3(L.altar.x, 1.3, AZ), 1.05, 2.0, true)
+    ? makeFlame(new Vector3(L.altar.x, 1.8, AZ), 1.55, 2.0, true)
     : makeFlame(new Vector3(0, 2.2, AZ), def.boss ? 2.1 : 1.6, def.boss ? 3.0 : 2.4, true);
+  // Linguas menores em volta da chama principal (so na antessala): dao volume e silhueta de fogo.
+  const brazierTongues = def.antessala
+    ? [[-0.3, 0.14, 0.95], [0.26, -0.2, 0.8], [0.08, 0.3, 0.68]].map(([dx, dz, s]) => makeFlame(new Vector3(L.altar.x + dx!, 1.3, AZ + dz!), s!, 0, false))
+    : [];
+  for (const f of brazierTongues) f.ignite = 0;
+  // Chama esguia e alta: vista de cima, a gota larga lia como um disco amarelo chapado na bacia.
+  if (def.antessala) brazierFlame.stretch = 1.45;
   // Anel de caveiras do altar (sempre presente; instanciado via clusterGrime no flush).
-  for (let i = 0; i < (def.antessala ? 0 : 8); i++) {
-    const a = (i / 8) * Math.PI * 2;
+  // O anel de caveiras muda a cada andar (quantas, e onde o circulo esta aberto): o mesmo anel fechado
+  // de oito em todas as camaras fazia o altar parecer carimbado.
+  const RING = [8, 6, 7, 5, 8, 4, 3][def.index % 7]!;
+  for (let i = 0; i < (def.antessala || altarProprio ? 0 : RING); i++) {
+    const a = (i / 8) * Math.PI * 2 + def.index * 0.9;
     batch("skull", { x: Math.cos(a) * 1.7, z: AZ + Math.sin(a) * 1.1, y: 0.9, rotY: a + 1.2, scale: 0.32 });
   }
-  const offerL = def.antessala ? null : makeFlame(new Vector3(-2.7, 1.05, AZ), 0.4, 0, false);
-  const offerR = def.antessala ? null : makeFlame(new Vector3(2.7, 1.05, AZ), 0.4, 0, false);
+  const offerL = def.antessala || altarProprio ? null : makeFlame(new Vector3(-2.7, 1.05, AZ), 0.4, 0, false);
+  const offerR = def.antessala || altarProprio ? null : makeFlame(new Vector3(2.7, 1.05, AZ), 0.4, 0, false);
   // Braseiro e oferendas começam apagados (a sala nasce fria).
   brazierFlame.ignite = 0;
   if (offerL) offerL.ignite = 0;
@@ -974,7 +1083,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     const iz = Math.abs(t.z) >= HALFZ - 0.6 ? -Math.sign(t.z) * 0.2 : 0;
     const realLight = litTorches.includes(t);
     batch("torch_wall", { x: t.x, z: t.z, y: TORCH_Y, rotY: t.rotY + Math.PI }); // a cesta aponta para DENTRO da sala (antes saía por fora do muro)
-    const fl = makeFlame(new Vector3(t.x + ix, TORCH_Y + 1.25, t.z + iz), 1.15, realLight ? (ALTA ? 1.5 : 0.6) : 0, realLight);
+    const fl = makeFlame(new Vector3(t.x + ix, TORCH_Y + 1.5, t.z + iz), 0.8, realLight ? (ALTA ? 1.5 : 0.6) : 0, realLight);
     if (ALTA) {
       // Poça quente no chão, no lado de dentro da parede (as tochas apagadas ganham halo fraco).
       const inX = Math.abs(t.x) >= HALFX - 0.6 ? -Math.sign(t.x) * 2.2 : 0;
@@ -1249,15 +1358,18 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     case "node": // antessala vazia: so a planta e a luz do andar (o nome vem no HUD; a mobilia, na fase R1)
       break;
     default: { // câmara ou sala esquecida: altar e entulho comuns, cenografia composta à mão em cenas.ts
-      clusterRitual();
+      if (!altarProprio) clusterRitual();
       if (def.boss) clusterCatacomb(false);
-      clusterGrime(def.boss ? 0.3 : 0.5);
+      if (!altarProprio) clusterGrime(def.boss ? 0.3 : 0.5);
       dressing = false; // cada peça da cena fica exatamente onde foi desenhada
       const cor = (hex: string): StandardMaterial => {
         let m = cenaMats.get(hex);
         if (!m) {
           m = new StandardMaterial("cena_" + hex.slice(1), scene);
-          m.diffuseColor = Color3.FromHexString(hex);
+          // Teto de valor (como no kit): lencol, papel, cal e pedra clara nao passam do fogo em brilho.
+          const c = Color3.FromHexString(hex);
+          const mx = Math.max(c.r, c.g, c.b);
+          m.diffuseColor = mx > 0.62 && !/^#ff/i.test(hex) ? c.scale((0.62 + (mx - 0.62) * 0.35) / mx) : c;
           m.specularColor = Color3.Black();
           roomFlatMats.add(m);
           cenaMats.set(hex, m);
@@ -1276,6 +1388,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
       };
       montarCena(def.lateral?.id ?? "C" + (def.index + 1), {
         halfX: HALFX, halfZ: HALFZ, az: AZ, cor,
+        pilares: L.pillars, tochas: L.torches,
         prop: (name, o) => { if (P[name]) placeProp(P[name]!, o); },
         lote: (name, o, sombra = false) => { if (P[name]) batch(name, o, sombra); },
         caixa: (hex, x, y, z, w, h, d, rot) => por(MeshBuilder.CreateBox("cena_caixa", { width: w, height: h, depth: d }, scene), hex, x, y, z, rot),
@@ -1435,7 +1548,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
         const on = f.ignite > 0.02;
         const o = i * 16;
         const sx = on ? f.scale : 0; // apagada: matriz degenerada
-        const sy = on ? f.scale * (0.9 + 0.18 * Math.sin(t * 13 + f.seed)) * (0.4 + 0.6 * f.ignite) : 0;
+        const sy = on ? f.scale * (f.stretch ?? 1) * (0.9 + 0.18 * Math.sin(t * 13 + f.seed)) * (0.4 + 0.6 * f.ignite) : 0;
         flameBuf.fill(0, o, o + 16);
         flameBuf[o] = sx; flameBuf[o + 5] = sy; flameBuf[o + 10] = sx; flameBuf[o + 15] = 1;
         flameBuf[o + 12] = f.pos.x; flameBuf[o + 13] = f.pos.y; flameBuf[o + 14] = f.pos.z;
@@ -1474,7 +1587,8 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     for (let i = 0; i < poolSpecs.length; i++) {
       const g = poolSpecs[i]!;
       let a = g.base;
-      if (g.mode === "torch") a *= 0.55 + 0.45 * wallK;
+      // Antessala: as tochas esperam mais baixas antes do braseiro (a virada tem de onde subir).
+      if (g.mode === "torch") a *= def.antessala ? 0.36 + 0.64 * wallK : 0.55 + 0.45 * wallK;
       else if (g.mode === "warm") a *= 0.4 + 0.6 * wallK;
       else if (g.mode === "cold") a *= 1 - 0.5 * floorK;
       else if (g.mode === "porta") a *= g.gain ?? 0; // a porta de pedra (antessala): abre e fecha, independente da gangorra
@@ -1490,6 +1604,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     const wallK = clamp01((t - 0.35) / 0.45); // 2o: paredes (oferendas + nevoa)
     const vaultK = clamp01((t - 0.6) / 0.4); // 3o: abobada (luz ambiente)
     brazierFlame.ignite = floorK;
+    for (const f of brazierTongues) f.ignite = floorK;
     applyPools(floorK, wallK);
     if (offerL) offerL.ignite = wallK;
     if (offerR) offerR.ignite = wallK;
@@ -1502,6 +1617,7 @@ export function buildCryptRoom(scene: Scene, ctx: CryptCtx, def: RoomDef): Room 
     ctx.ambient.intensity = COLD_INTENSITY - THEME.amb.warmDrop * 0.7 * vaultK; // a abobada esfria por ultimo
     ctx.ambient.diffuse = Color3.Lerp(COLD_AMB, WARM_AMB, vaultK);
     ctx.key.intensity = (THEME.key.intensity - THEME.key.warmDrop * k) * (def.antessala ? 0.9 : 0.8);
+    applyGrade(ctx.pipe, THEME, k); // a etalonagem vira junto com a luz (ver applyGrade)
     cave?.setLit(k);
     atmosphere?.setLit(k);
     antessala?.setLit(k);

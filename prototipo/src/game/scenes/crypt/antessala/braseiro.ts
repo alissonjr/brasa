@@ -42,7 +42,7 @@ export function construirBraseiro(kit: AntessalaKit): Peca {
   brasaMat.diffuseColor = Color3.Black();
   brasaMat.specularColor = Color3.Black();
   const frio = Color3.FromHexString("#1d1a18");
-  const quente = Color3.FromHexString("#c8460e");
+  const quente = Color3.FromHexString("#b83a0a"); // brasa funda: o amarelo fica para a chama acima
   brasaMat.emissiveColor = frio.clone();
   const brasas = MeshBuilder.CreateDisc("braseiro_brasas", { radius: 0.62, tessellation: 18 }, kit.scene);
   brasas.rotation.x = Math.PI / 2;
@@ -88,7 +88,7 @@ export function construirBraseiro(kit: AntessalaKit): Peca {
 
   let k = 0;
   return {
-    interativos: [{ id: "braseiro", x, z, radius: 2.3, y: 1.9, action: "interact", icon: "brazier", name: "antBraseiro" }],
+    interativos: [{ id: "braseiro", x, z, radius: 2.3, y: 3.1, action: "interact", icon: "brazier", name: "antBraseiro" }],
     setLit(v: number): void {
       k = v;
       const s = Math.min(1, Math.max(0, v / 0.45)); // as brasas pegam primeiro (o chão)

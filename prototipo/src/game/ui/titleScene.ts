@@ -296,8 +296,94 @@ export class TitleScene {
         tl.range = 8;
         this.torchLights.push(tl);
       }
+      this.flamejar(scene, [-2.6, 2.6]);
     } catch (err) {
       console.warn("[title-scene] câmara não carregou (segue só com a figura)", err);
+    }
+    await this.acampar(scene, cast);
+  }
+
+  /** Chama nas tochas da parede do fundo: o modelo vem sem fogo e a tocha lia como apagada. */
+  private flamejar(scene: Scene, xs: number[]): void {
+    const mat = new StandardMaterial("tochaChama", scene);
+    mat.emissiveColor = new Color3(1.0, 0.55, 0.18);
+    mat.diffuseColor = new Color3(0, 0, 0);
+    mat.specularColor = new Color3(0, 0, 0);
+    mat.fogEnabled = false;
+    for (const x of xs) {
+      for (const [d, h, y] of [[0.26, 0.42, 3.05], [0.14, 0.3, 3.28]] as const) {
+        const f = MeshBuilder.CreateSphere(`tochaChama${x}`, { diameterX: d, diameterY: h, diameterZ: d, segments: 8 }, scene);
+        f.position.set(x, y, -3.3);
+        f.material = mat;
+      }
+    }
+  }
+
+  /**
+   * O acampamento da Acendedora no fundo do poço: a câmara era só chão, parede e pilar, e a primeira
+   * imagem do jogo lia como sala de teste. Entram o estandarte atrás dela, a carga encostada na parede,
+   * a esteira e o banco de quem dormiu ali, a panela junto do fogo e tocos de vela. Modelos KayKit (CC0)
+   * de public/assets/kaykit_extra. O lado +X fica atrás do texto do menu: ali só entulho em sombra.
+   */
+  private async acampar(scene: Scene, cast: (root: TransformNode) => void): Promise<void> {
+    const EXTRA = "/assets/kaykit_extra/";
+    const pecas: [string, number, number, number, number, number?][] = [
+      // nome, x, z, giro, escala, y
+      ["d_banner_brown", 0, -3.82, 0, 1.0],
+      ["d_barrel_large", -3.55, -3.0, 0.4, 0.62],
+      ["d_barrel_small", -2.75, -2.55, 1.1, 0.8],
+      ["d_crates_stacked", -1.75, -3.05, 0.15, 0.55],
+      ["d_trunk_medium_A", 1.5, -3.0, -0.2, 1.0],
+      ["f_cabinet_medium", 3.2, -3.0, 0, 1.0],
+      ["f_book_set", 3.0, -3.0, 0.3, 0.7, 1.0],
+      ["d_bed_floor", -1.75, -0.9, 0.5, 0.72],
+      ["f_pillow_A", -2.05, -1.75, 0.6, 0.75, 0.12],
+      ["d_stool", 1.25, 0.55, 0.4, 0.8],
+      ["r_pot_A_stew", -0.35, 1.45, 0.9, 0.42],
+      ["r_bowl", -0.95, 1.15, 0, 0.34],
+      ["d_candle_melted", -1.3, -3.2, 0, 0.5, 1.18],
+      ["d_candle_melted", -0.95, -0.2, 0.5, 0.45],
+      ["d_candle", -0.75, -0.05, 0, 0.4],
+      ["d_candle_melted", 1.75, -2.2, 0, 0.5],
+      ["d_candle_thin", 1.95, -2.35, 0, 0.45],
+      ["d_sword_shield_broken", 2.15, -3.3, 0.2, 0.9, 0.75],
+      ["d_rubble_half", 4.6, 0.6, 2.0, 0.45],
+    ];
+    const nomes = [...new Set(pecas.map((q) => q[0]))];
+    try {
+      const cs = await Promise.all(nomes.map((n) => loadContainer(scene, assetUrl(EXTRA + n + ".glb"))));
+      if (this.disposed) return;
+      // O atlas do kit sai clareado para o toon do jogo; aqui o material e PBR comum, entao a cor volta
+      // a descer (e puxa para o quente) para a madeira nao ficar bege lavado.
+      for (const c of cs) for (const mt of c.materials) {
+        const pbr = mt as unknown as { albedoColor?: Color3 };
+        if (pbr.albedoColor) pbr.albedoColor = new Color3(0.6, 0.47, 0.38);
+      }
+      for (const [nome, x, z, giro, escala, y] of pecas) {
+        const e = cs[nomes.indexOf(nome)]!.instantiateModelsToScene();
+        const root = e.rootNodes[0] as TransformNode;
+        // O giro do glTF vem em quaternion: o no de cima recebe a pose e o modelo fica como filho.
+        const no = new TransformNode("acamp_" + nome, scene);
+        no.position.set(x, y ?? 0, z);
+        no.rotation.y = giro;
+        no.scaling.setAll(escala);
+        root.parent = no;
+        for (const m of no.getChildMeshes(false)) m.receiveShadows = true;
+        cast(no);
+      }
+      // As velas acesas: uma gota de chama em cada toco (o brilho vem da GlowLayer).
+      const chama = new StandardMaterial("velaChama", scene);
+      chama.emissiveColor = new Color3(1.0, 0.62, 0.22);
+      chama.diffuseColor = new Color3(0, 0, 0);
+      chama.specularColor = new Color3(0, 0, 0);
+      for (const [nome, x, z, , escala, y] of pecas) {
+        if (!nome.startsWith("d_candle")) continue;
+        const f = MeshBuilder.CreateSphere("velaChama", { diameterX: 0.05, diameterY: 0.11, diameterZ: 0.05, segments: 6 }, scene);
+        f.position.set(x, (y ?? 0) + 0.7 * escala + 0.07, z);
+        f.material = chama;
+      }
+    } catch (err) {
+      console.warn("[title-scene] acampamento não carregou (segue com a câmara nua)", err);
     }
   }
 

@@ -23,7 +23,7 @@ import * as P from "./cryptProps";
 const REACH = 26; // alcance da rampa alem da borda da sala (m)
 const CELL = 2; // lado da celula do relevo (m)
 const EDGE = 0.5; // a rampa comeca meio metro alem do eixo das paredes
-const ROCK_GAIN = 0.8; // a cor do tema multiplica uma textura de ~0,6: este ganho mantem a rocha escura
+const ROCK_GAIN = 0.62; // a cor do tema multiplica uma textura de ~0,6: este ganho mantem a rocha escura
 
 /** Altura da rampa a `d` metros da borda da sala (d <= 0: dentro, sob a laje). */
 export function caveHeight(d: number): number {
@@ -277,8 +277,11 @@ export function buildCave(scene: Scene, o: CaveOpts): CaveBuild {
   const rnd = seeded(o.seed * 977 + 13);
   const mat = new StandardMaterial("cavernaMat", scene);
   mat.diffuseTexture = rockTexture(scene, rnd, th.rock.kind);
-  mat.diffuseColor = Color3.White(); // a cor do tema vai por vertice (assim as pecas fundidas tem cores proprias)
-  mat.emissiveColor = Color3.FromHexString("#0f131b");
+  // A cor do tema vai por vertice (assim as pecas fundidas tem cores proprias). FOTOGRAFIA: a rocha de
+  // fora da sala tinha o mesmo valor do piso jogavel e disputava o olho; fica um degrau abaixo e mais
+  // fria, como fundo.
+  mat.diffuseColor = new Color3(0.56, 0.6, 0.68);
+  mat.emissiveColor = Color3.FromHexString("#090c12");
   mat.specularColor = Color3.Black();
 
   const dist = (x: number, z: number): number =>

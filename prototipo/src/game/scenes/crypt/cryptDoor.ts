@@ -1,4 +1,4 @@
-import { MeshBuilder, StandardMaterial, Color3, Animation } from "@babylonjs/core";
+import { MeshBuilder, StandardMaterial, Color3, Animation, DynamicTexture } from "@babylonjs/core";
 import type { GlowLayer, Mesh, TransformNode, Scene } from "@babylonjs/core";
 import { createLightPool } from "@engine";
 import type { DoorSpot } from "./cryptLayouts";
@@ -20,7 +20,7 @@ export const DOOR_COLOR: Record<DoorTone, string> = {
   ember: "#ff8a2c", // --ember-400 (porta de pedra da antessala)
 };
 
-const VEIL_ALPHA = 0.42;
+const VEIL_ALPHA = 0.8; // o gradiente da textura já corta o topo
 
 export interface SideDoorFx {
   setOpen(open: boolean): void;
@@ -51,6 +51,25 @@ export function buildDoorFx(scene: Scene, glow: GlowLayer, parent: TransformNode
   veilMat.disableLighting = true;
   veilMat.backFaceCulling = false;
   veilMat.alpha = 0;
+  // O véu era um retângulo de cor lisa: lia como placa, não como passagem. A opacidade agora cai de baixo
+  // para cima e some nas bordas (luz que vem do outro lado, rente ao chão), com fachos verticais.
+  const tex = new DynamicTexture("porta_veu_tex", { width: 64, height: 128 }, scene, false);
+  const c2 = tex.getContext() as unknown as CanvasRenderingContext2D;
+  const g = c2.createLinearGradient(0, 128, 0, 0);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.35, "rgba(255,255,255,0.55)");
+  g.addColorStop(0.8, "rgba(255,255,255,0.12)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  c2.fillStyle = g;
+  c2.fillRect(0, 0, 64, 128);
+  c2.globalCompositeOperation = "destination-out";
+  for (const [x0, w, a] of [[0, 7, 0.9], [57, 7, 0.9], [18, 3, 0.35], [31, 2, 0.25], [43, 4, 0.35]] as const) {
+    c2.fillStyle = `rgba(0,0,0,${a})`;
+    c2.fillRect(x0, 0, w, 128);
+  }
+  tex.hasAlpha = true;
+  tex.update();
+  veilMat.opacityTexture = tex;
   const veil: Mesh = MeshBuilder.CreatePlane("porta_veu", { width: spec.width ?? 2.6, height: spec.height ?? 1.0 }, scene);
   veil.material = veilMat;
   veil.rotation.y = Math.atan2(spec.nx, spec.nz);
