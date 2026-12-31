@@ -28,7 +28,7 @@ export interface PerigosHooks {
   ensinar(id: PerigoId & ("chao_cede" | "colunas_moveis" | "grades_quentes" | "fissura_quente" | "arena_encolhe")): void;
   som(qual: "pedra" | "fogo"): void;
 }
-interface Laje { x: number; z: number; no: Mesh; rachas: Mesh; buraco: Mesh; t: number; estado: "firme" | "racha" | "caida" | "volta" }
+interface Laje { x: number; z: number; no: Mesh; buraco: Mesh; t: number; estado: "firme" | "racha" | "caida" | "volta" }
 interface Mo { no: TransformNode; roda: Mesh; x: number; z0: number; z1: number; z: number; s: number; espera: number; feriu: Map<object, number> }
 interface Grade { x: number; z: number; brilho: StandardMaterial; t: number; soprou: boolean }
 
@@ -45,6 +45,8 @@ export class Perigos {
   private readonly mats: StandardMaterial[] = [];
   private fissura: { t: number; alvo: { x: number; z: number; marca: Mesh; t: number } | null } | null = null;
   private anel: { no: Mesh; piso: Mesh; r: number; tic: number } | null = null;
+  /** Trilhos e grades: ferragem parada, tudo numa malha só. */
+  private readonly fixas: Parte[] = [];
   private tempo = 0;
   private readonly solidos: Obstaculo[];
   private readonly matAviso: StandardMaterial;
@@ -56,6 +58,7 @@ export class Perigos {
     if (ids.includes("chao_cede")) this.porLajes();
     if (ids.includes("colunas_moveis")) this.porMos();
     if (ids.includes("grades_quentes")) this.porGrades();
+    if (this.fixas.length) montar(this.scene, "perigo_ferragem", this.fixas, this.raiz);
     if (ids.includes("fissura_quente")) this.fissura = { t: 5, alvo: null };
     if (ids.includes("arena_encolhe")) this.porAnel();
   }
@@ -106,22 +109,22 @@ export class Perigos {
         // Quatro cacos mal assentados: lê-se como remendo no piso, não como placa nova.
         cx("#3b3e3d", -0.62, 0.05, -0.66, 1.14, 0.16, 1.06, 0, 0.03), cx("#434543", 0.6, 0.06, -0.55, 1.1, 0.17, 1.24, 0, -0.04),
         cx("#454744", -0.5, 0.055, 0.6, 1.34, 0.15, 1.2, 0, -0.03), cx("#383b3a", 0.72, 0.045, 0.68, 0.94, 0.16, 1.02, 0, 0.05),
-      ], this.raiz);
-      no.position.set(x, 0.05, z);
-      const rachas = montar(this.scene, "laje_rachas", Array.from({ length: 15 }, (_, k) => {
+        ...Array.from({ length: 15 }, (_, k) => {
         // Rachas em raio, cada braço em três trechos tortos que afinam.
         const br = k % 5, tr = Math.floor(k / 5), a = br * 1.257 + i + Math.sin(br * 3 + tr * 2.1) * 0.28, d = 0.18 + tr * 0.34;
         return cx("#0e0c0b", Math.sin(a) * d, 0.15, Math.cos(a) * d, 0.075 - tr * 0.02, 0.015, 0.38, 0, a + Math.sin(k * 2.7) * 0.4);
-      }), no);
+      }),
+      ], this.raiz);
+      no.position.set(x, 0.05, z);
       const buraco = MeshBuilder.CreatePlane("buraco", { size: LAJE }, this.scene);
       buraco.rotation.x = Math.PI / 2;
       buraco.position.set(x, 0.13, z);
       buraco.material = breu;
       buraco.isPickable = false;
-      buraco.metadata = { noOutline: true };
+      buraco.metadata = { noOutline: true, noDepth: true };
       buraco.parent = this.raiz;
       buraco.setEnabled(false);
-      this.lajes.push({ x, z, no, rachas, buraco, t: 0, estado: "firme" });
+      this.lajes.push({ x, z, no, buraco, t: 0, estado: "firme" });
       this.zonas.push({ x, z, r: LAJE * 0.7 });
     }
   }
@@ -142,7 +145,6 @@ export class Perigos {
     if (l.estado === "racha") {
       l.no.position.x = l.x + Math.sin(l.t * 70) * 0.03;
       l.no.position.y = 0.05 - l.t * 0.05;
-      l.rachas.scaling.set(1 + l.t * 0.5, 1, 1 + l.t * 0.5);
       if (l.t < 0.95) return;
       l.estado = "caida";
       l.t = 0;
@@ -166,7 +168,6 @@ export class Perigos {
       l.no.setEnabled(true);
     } else {
       l.no.position.set(l.x, 0.05 - 0.9 * Math.max(0, 1 - l.t / 1.2), l.z);
-      l.rachas.scaling.setAll(1);
       if (l.t < 1.2) return;
       l.buraco.setEnabled(false);
       if (!this.dentroDaLaje(l, h.x, h.z)) l.estado = "firme";
@@ -193,7 +194,7 @@ export class Perigos {
       }
       if (!melhor || melhor.z1 - melhor.z0 < 4.5) continue;
       const { x, z0, z1 } = melhor, meio = (z0 + z1) / 2, comp = z1 - z0 + 1.6;
-      montar(this.scene, "mo_trilho", [cx("#1b1817", x, 0.13, meio, 0.7, 0.05, comp), cx(M.ferro, x - 0.42, 0.16, meio, 0.09, 0.08, comp), cx(M.ferro, x + 0.42, 0.16, meio, 0.09, 0.08, comp)], this.raiz);
+      this.fixas.push(cx("#1b1817", x, 0.13, meio, 0.7, 0.05, comp), cx(M.ferro, x - 0.42, 0.16, meio, 0.09, 0.08, comp), cx(M.ferro, x + 0.42, 0.16, meio, 0.09, 0.08, comp));
       const no = new TransformNode("mo", this.scene);
       no.parent = this.raiz;
       const partes: Parte[] = [cl(M.pedraC, 0, 0, 0, 0.62, 1.9, 1.9, 0, 0, Math.PI / 2), cl(M.pedra, 0, 0, 0, 0.68, 1.25, 1.25, 0, 0, Math.PI / 2), cl(M.ferro, 0, 0, 0, 1.15, 0.24, 0.24, 0, 0, Math.PI / 2), ...[0, 1, 2, 3].map((k) => cx("#3c3a37", 0, Math.cos(k * 0.785) * 0.0, 0, 0.7, 1.86, 0.06, k * 0.785))];
@@ -242,17 +243,17 @@ export class Perigos {
       }
       if (!p) continue;
       const { x, z } = p;
-      montar(this.scene, "grade_quente", [
+      this.fixas.push(
         ...[-1, 1].flatMap((s) => [cx(M.ferro, x + s * 1.05, 0.15, z, 0.16, 0.09, 2.2), cx(M.ferro, x, 0.15, z + s * 1.05, 2.2, 0.09, 0.16)]),
         ...[-0.7, -0.35, 0, 0.35, 0.7].map((d) => cx(M.ferroC, x + d, 0.15, z, 0.09, 0.07, 2.0)),
-      ], this.raiz);
+      );
       const brilho = this.liso("grade_brilho", "#1a0b05");
       const f = MeshBuilder.CreatePlane("grade_fundo", { size: 2.05 }, this.scene);
       f.rotation.x = Math.PI / 2;
       f.position.set(x, 0.12, z);
       f.material = brilho;
       f.isPickable = false;
-      f.metadata = { noOutline: true };
+      f.metadata = { noOutline: true, noDepth: true };
       f.parent = this.raiz;
       this.grades.push({ x, z, brilho, t: this.grades.length * 2.3, soprou: false });
       this.zonas.push({ x, z, r: 1.5 });
