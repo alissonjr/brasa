@@ -74,7 +74,7 @@ export interface AntessalaKit {
   /** Clone único de uma peça do kit (entra na fusão estática, salvo `dyn`). */
   placeProp(name: string, o: PropOpts): TransformNode | null;
   /** Peça repetida em thin instance (1 draw call por tipo). */
-  batch(name: string, o: { x: number; z: number; y?: number; rotY?: number; scale?: number; collider?: boolean }, cast?: boolean): void;
+  batch(name: string, o: { x: number; z: number; y?: number; rotY?: number; rotX?: number; rotZ?: number; scale?: number; collider?: boolean }, cast?: boolean): void;
   /** Material liso (cor nos vértices) que entra na fusão estática da sala. */
   flatMaterial(name: string, hex: string): StandardMaterial;
   /** Colisor invisível (caixa) em (cx, cz) com largura w (x), profundidade d (z) e altura h. */
