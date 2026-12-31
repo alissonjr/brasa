@@ -1,6 +1,7 @@
 import { Color3, MeshBuilder, StandardMaterial, TransformNode } from "@babylonjs/core";
 import type { Mesh, Scene } from "@babylonjs/core";
 import { getActorLight } from "@engine";
+import { fundirPecas } from "../fundirPecas";
 import { buildCapturedWeapon } from "../weapons";
 
 /**
@@ -65,6 +66,7 @@ export function vestirOficio(scene: Scene, model: TransformNode, oficio: Oficio,
     const raiz = new TransformNode("oficio", scene);
     raiz.position.copyFrom(osso.getAbsolutePosition());
     montar(raiz);
+    fundirPecas(raiz);
     raiz.computeWorldMatrix(true);
     raiz.setParent(osso);
     luz.include(raiz);

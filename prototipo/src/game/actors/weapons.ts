@@ -1,3 +1,4 @@
+import { fundirPecas } from "./fundirPecas";
 import { Color3, Matrix, MeshBuilder, Mesh, StandardMaterial, TransformNode, VertexBuffer, VertexData } from "@babylonjs/core";
 import type { InstancedMesh, Scene } from "@babylonjs/core";
 import { getActorLight } from "@engine";
@@ -296,6 +297,7 @@ export function criarArmaCapturada(scene: Scene, id: ArmaModeloId, opts: { cinza
 export function buildCapturedWeapon(scene: Scene, kind: "clava" | "cajado" | "espada"): TransformNode {
   if (kind === "espada") {
     const sword = buildSword(scene);
+    fundirPecas(sword); // a da heroína fica em duas malhas: a lâmina dela muda de cor
     sword.scaling.setAll(1.7);
     return sword;
   }
@@ -326,7 +328,7 @@ export function buildCapturedWeapon(scene: Scene, kind: "clava" | "cajado" | "es
       stud.rotation.x = Math.sin(a) * 1.2;
       stud.isPickable = false;
     }
-    for (const m of [handle, head, band]) m.isPickable = false;
+    fundirPecas(root);
     return root;
   }
 
@@ -343,6 +345,6 @@ export function buildCapturedWeapon(scene: Scene, kind: "clava" | "cajado" | "es
   orb.material = flatMat(scene, "cajadoBrasa", "#ff8a2c", "#ff7a1c");
   orb.parent = root;
   orb.position.y = 1.3;
-  for (const m of [staff, claw, orb]) m.isPickable = false;
+  fundirPecas(root);
   return root;
 }
