@@ -20,9 +20,8 @@ import type { CenaKit } from "./cenas";
 
 const MAD = "#5b4029", TAB = "#6f5236", MAD_CLARA = "#86683f", FERRO = "#565a60", BARRO = "#8a5a3c", BARRO_ESC = "#63402c",
   PANO = "#a89a82", LINHO = "#8f8672", CORDA = "#7d6a48", COURO = "#4a3323", OSSO = "#b9ad96", PALHA = "#8a7b55", CARVAO = "#1d1b1b",
-  BRONZE = "#8a6a3c", VIDRO = "#4f6a66", CERA = "#b7a98a";
+  VIDRO = "#4f6a66", CERA = "#b7a98a";
 const MANTOS = ["#5a2f28", "#3f4a44", "#4a4560", "#5d4a2c", "#39434f", "#56382f"];
-const LIVROS = ["#4a3323", "#6b2a22", "#3f4a44", "#5a4a33"];
 
 export interface Ocupado { x: number; z: number; r: number }
 
@@ -50,6 +49,10 @@ function peca(k: CenaKit, x: number, z: number, a: number) {
     cil(cor: string, lx: number, y: number, lz: number, h: number, dt: number, db: number, lados = 8, rot?: { x?: number; y?: number; z?: number }): void {
       k.cilindro(cor, wx(lx, lz), y, wz(lx, lz), h, dt, db, rot ? { x: rot.x, y: a + (rot.y ?? 0), z: rot.z } : undefined, lados);
     },
+    /** MODELO do kit (kitExtra.ts ou kit antigo): base apoiada em `y`, centro em (lx, lz), escala `e`. */
+    m(nome: string, lx: number, y: number, lz: number, e = 1, giro = 0, tomba?: { x?: number; z?: number }, sombra = false): void {
+      k.lote(nome, { x: wx(lx, lz), z: wz(lx, lz), y, rotY: a + giro, rotX: tomba?.x, rotZ: tomba?.z, scale: e }, sombra);
+    },
     solido(w: number, d: number, h = 1.2, lz = 0): void {
       const gira = Math.abs(s) > 0.7;
       k.solido(wx(0, lz), wz(0, lz), gira ? d : w, gira ? w : d, h);
@@ -57,41 +60,68 @@ function peca(k: CenaKit, x: number, z: number, a: number) {
   };
 }
 type Peca = ReturnType<typeof peca>;
+const sorteia = <T,>(rnd: () => number, l: readonly T[]): T => l[Math.floor(rnd() * l.length)]!;
 
 // ------------------------------------------------------------------------------------------------
-// Miúdos reutilizados
+// Miúdos reutilizados (modelos do kit; o que o kit não tem segue feito à mão: pano, corda, couro)
 // ------------------------------------------------------------------------------------------------
-const tigela = (p: Peca, lx: number, y: number, lz: number, e = 1): void => { p.cil(OSSO, lx, y + 0.04 * e, lz, 0.08 * e, 0.34 * e, 0.2 * e, 9); p.cil("#6e6453", lx, y + 0.075 * e, lz, 0.02, 0.28 * e, 0.28 * e, 9); };
+const tigela = (p: Peca, lx: number, y: number, lz: number, e = 1, suja = false): void => p.m(suja ? "r_bowl_dirty" : "r_bowl", lx, y, lz, 0.34 * e, lx * 7);
 const caneca = (p: Peca, lx: number, y: number, lz: number, cor = BARRO): void => { p.cil(cor, lx, y + 0.08, lz, 0.16, 0.13, 0.11, 7); p.cx(cor, lx + 0.09, y + 0.08, lz, 0.05, 0.09, 0.03); };
-const jarro = (p: Peca, lx: number, y: number, lz: number, e = 1, cor = BARRO): void => {
-  p.cil(cor, lx, y + 0.2 * e, lz, 0.4 * e, 0.46 * e, 0.3 * e, 9); p.cil(cor, lx, y + 0.47 * e, lz, 0.14 * e, 0.24 * e, 0.44 * e, 9); p.cil(BARRO_ESC, lx, y + 0.57 * e, lz, 0.06 * e, 0.3 * e, 0.26 * e, 9);
-};
-const frasco = (p: Peca, lx: number, y: number, lz: number, cor = VIDRO): void => { p.cil(cor, lx, y + 0.1, lz, 0.2, 0.14, 0.16, 6); p.cil(CORDA, lx, y + 0.23, lz, 0.06, 0.07, 0.07, 5); };
-const vela = (p: Peca, lx: number, y: number, lz: number, h = 0.2): void => { p.cil(BRONZE, lx, y + 0.015, lz, 0.03, 0.2, 0.2, 8); p.cil(CERA, lx, y + 0.03 + h / 2, lz, h, 0.07, 0.09, 6); };
+const TALHAS = ["r_jar_B_large", "r_jar_C_large", "r_jar_D_large", "r_jar_C_medium", "r_jar_D_small", "r_jar_B_small"] as const;
+const jarro = (p: Peca, lx: number, y: number, lz: number, e = 1, n = 0): void => p.m(TALHAS[n % TALHAS.length]!, lx, y, lz, 0.9 * e, lx * 5);
+const GARRAFAS = ["d_bottle_A_labeled_brown", "d_bottle_C_green", "d_bottle_B_brown", "d_bottle_A_brown"] as const;
+const frasco = (p: Peca, lx: number, y: number, lz: number, n = 0): void => p.m(GARRAFAS[n % GARRAFAS.length]!, lx, y, lz, 0.36, lx * 3);
+const VELAS = ["d_candle_melted", "d_candle", "h_candle_melted", "d_candle_thin"] as const;
+const vela = (p: Peca, lx: number, y: number, lz: number, n = 0): void => p.m(VELAS[n % VELAS.length]!, lx, y, lz, 0.3);
 const mantaDobrada = (p: Peca, lx: number, y: number, lz: number, cor: string, giro = 0): void => { p.cx(cor, lx, y + 0.06, lz, 0.6, 0.12, 0.44, { y: giro }); p.cx(cor, lx + 0.02, y + 0.16, lz, 0.54, 0.08, 0.38, { y: giro + 0.12 }); };
+/** Livro deitado (o modelo nasce de pé: tomba 90° e sobe meia espessura). */
+const livroDeitado = (p: Peca, lx: number, y: number, lz: number, giro = 0): void => p.m("f_book_single", lx, y + 0.09, lz, 0.6, giro, { z: Math.PI / 2 });
 const sandalias = (p: Peca, lx: number, lz: number, giro = 0): void => { for (const d of [-0.11, 0.11]) p.cx(COURO, lx + d, 0.035, lz + d * 0.4, 0.12, 0.05, 0.28, { y: giro + d }); };
 
 // ------------------------------------------------------------------------------------------------
 // PEÇAS DE PAREDE (altas: só norte e leste)
 // ------------------------------------------------------------------------------------------------
 type Recheio = "louca" | "livros" | "frascos" | "lanternas" | "ferramentas";
-/** Estante aberta de três tábuas, com o que se guardava nela. ~2,2 m de frente. */
+/** O que vai num vão de prateleira, conforme o que a sala guardava. */
+function recheia(p: Peca, rnd: () => number, recheio: Recheio, lx: number, y: number, lz: number): void {
+  const r = rnd(), n = Math.floor(rnd() * 4);
+  if (recheio === "louca") {
+    if (r < 0.34) { const q = 1 + Math.floor(rnd() * 3); for (let j = 0; j < q; j++) tigela(p, lx, y + j * 0.06, lz, 0.9); }
+    else if (r < 0.56) p.m("d_plate_stack", lx, y, lz, 0.34, n);
+    else if (r < 0.72) jarro(p, lx, y, lz, 0.55, 3 + n);
+    else if (r < 0.86) p.m(n % 2 ? "r_pot_A" : "r_pot_B", lx, y, lz, 0.3, n);
+    else caneca(p, lx, y, lz, n % 2 ? BARRO : BARRO_ESC);
+  } else if (recheio === "livros") {
+    if (r < 0.55) p.m("f_book_set", lx, y, lz, 0.62, n % 2 ? Math.PI : 0);
+    else if (r < 0.8) { p.m("f_book_single", lx - 0.1, y, lz, 0.62); p.m("f_book_single", lx + 0.08, y, lz, 0.56, 0, { z: 0.32 }); }
+    else if (r < 0.92) for (let j = 0; j < 2 + (n % 2); j++) livroDeitado(p, lx, y + j * 0.18, lz, j * 0.4);
+    else vela(p, lx, y, lz, n);
+  } else if (recheio === "frascos") {
+    if (r < 0.62) { frasco(p, lx - 0.07, y, lz, n); if (rnd() < 0.5) frasco(p, lx + 0.1, y, lz + 0.05, n + 1); }
+    else if (r < 0.86) jarro(p, lx, y, lz, 0.5, 3 + n);
+    else { p.cx(LINHO, lx, y + 0.09, lz, 0.26, 0.18, 0.22); p.cx(CORDA, lx, y + 0.19, lz, 0.1, 0.04, 0.1); }
+  } else if (recheio === "lanternas") {
+    if (r < 0.7) p.m(n % 2 ? "h_lantern_hanging" : "lantern_standing", lx, y, lz, n % 2 ? 0.38 : 0.5, n);
+    else frasco(p, lx, y, lz, 2);
+  } else {
+    if (r < 0.3) p.m("r_pan_A", lx, y, lz, 0.3, n);
+    else if (r < 0.5) p.m("d_box_small", lx, y, lz, 0.28, n * 0.3);
+    else if (r < 0.7) p.cil(MAD_CLARA, lx, y + 0.05, lz, 0.36, 0.07, 0.07, 6, { z: Math.PI / 2, y: rnd() });
+    else if (r < 0.85) p.m("d_keyring_hanging", lx, y, lz, 0.4, 0, { x: Math.PI / 2 });
+    else p.cx(FERRO, lx, y + 0.06, lz, 0.22, 0.12, 0.14, { y: rnd() });
+  }
+}
+/** Cômoda com uma prateleira de parede em cima, e o que se guardava nelas. ~1,8 m de frente. */
 function prateleira(p: Peca, rnd: () => number, recheio: Recheio): void {
-  for (const s of [-1, 1]) p.cx(MAD, s * 1.05, 0.85, 0.3, 0.1, 1.7, 0.5);
-  p.cx(MAD, 0, 0.85, 0.07, 2.1, 1.7, 0.05); // fundo
-  [0.28, 0.86, 1.44].forEach((y, n) => {
-    p.cx(TAB, 0, y, 0.3, 2.2, 0.07, 0.56);
-    for (let i = 0; i < 5; i++) {
-      if (rnd() < 0.22) continue; // vãos: prateleira usada, não mostruário
-      const lx = -0.82 + i * 0.41 + (rnd() - 0.5) * 0.08, lz = 0.3 + (rnd() - 0.5) * 0.16, yy = y + 0.035;
-      if (recheio === "louca") { if (rnd() < 0.5) { const m = 1 + Math.floor(rnd() * 3); for (let j = 0; j < m; j++) tigela(p, lx, yy + j * 0.06, lz, 0.9); } else if (rnd() < 0.6) caneca(p, lx, yy, lz, rnd() < 0.5 ? BARRO : BARRO_ESC); else jarro(p, lx, yy, lz, 0.6); }
-      else if (recheio === "livros") { if (rnd() < 0.7) for (let j = 0; j < 3; j++) p.cx(LIVROS[Math.floor(rnd() * 4)]!, lx - 0.12 + j * 0.11, yy + 0.19, lz, 0.09, 0.38 - rnd() * 0.08, 0.3, { z: j === 2 && rnd() < 0.4 ? 0.3 : 0 }); else for (let j = 0; j < 3; j++) p.cx(LIVROS[(j + n) % 4]!, lx, yy + 0.05 + j * 0.09, lz, 0.32, 0.085, 0.26, { y: j * 0.3 }); }
-      else if (recheio === "frascos") { if (rnd() < 0.65) frasco(p, lx, yy, lz, rnd() < 0.5 ? VIDRO : "#6a5a3a"); else { p.cx(LINHO, lx, yy + 0.09, lz, 0.26, 0.18, 0.22); p.cx(CORDA, lx, yy + 0.19, lz, 0.1, 0.04, 0.1); } }
-      else if (recheio === "lanternas") { p.cx(FERRO, lx, yy + 0.02, lz, 0.2, 0.04, 0.2); p.cx("#3d4148", lx, yy + 0.17, lz, 0.15, 0.26, 0.15); p.cil(FERRO, lx, yy + 0.34, lz, 0.1, 0.03, 0.22, 4); }
-      else { if (rnd() < 0.5) p.cil(MAD_CLARA, lx, yy + 0.05, lz, 0.36, 0.07, 0.07, 6, { z: Math.PI / 2, y: rnd() }); else p.cx(FERRO, lx, yy + 0.06, lz, 0.22, 0.12, 0.14, { y: rnd() }); }
+  p.m("f_cabinet_medium", 0, 0, 0.5, 0.9, 0, undefined, true);
+  p.m("d_shelf_large", 0, 1.0, 0.27, 0.9);
+  [0.9, 1.405].forEach((y, n) => {
+    for (let i = 0; i < 4; i++) {
+      if (rnd() < 0.15) continue; // vãos: prateleira usada, não mostruário
+      recheia(p, rnd, recheio, -0.6 + i * 0.4 + (rnd() - 0.5) * 0.08, y, n === 0 ? 0.62 + (rnd() - 0.5) * 0.2 : 0.27);
     }
   });
-  p.solido(2.3, 0.7, 1.8, 0.3);
+  p.solido(1.9, 0.95, 1.6, 0.5);
 }
 /** Régua de cabides com mantos pendurados e, embaixo, o que cada um deixava ao chegar. */
 function cabide(p: Peca, rnd: () => number): void {
@@ -107,6 +137,7 @@ function cabide(p: Peca, rnd: () => number): void {
     if (rnd() < 0.5) sandalias(p, lx, 0.5, rnd());
   }
   if (rnd() < 0.6) p.cil(MAD_CLARA, 1.25, 0.8, 0.22, 1.6, 0.05, 0.06, 6, { z: 0.12 }); // cajado encostado
+  if (rnd() < 0.5) p.m("d_trunk_small_A", -0.5, 0, 0.55, 0.8, 0.1);
   p.solido(2.3, 0.4, 1.6, 0.15);
 }
 /** Lenha empilhada entre dois esteios, com o cepo e o machado. */
@@ -120,30 +151,31 @@ function lenha(p: Peca, rnd: () => number, baixa = false): void {
   for (let i = 0; i < 6; i++) p.cx(MAD_CLARA, 1.2 + rnd() * 0.9, 0.02, 0.4 + rnd() * 0.8, 0.14, 0.03, 0.05, { y: rnd() * 3 }); // lascas
   p.solido(2.0, 0.7, baixa ? 0.6 : 1.1, 0.3);
 }
-/** Sacas de grão empilhadas, uma aberta e derramando. */
+/** Sacas de grão empilhadas, uma aberta e derramando, e o caixote de batatas. */
 function sacas(p: Peca, rnd: () => number): void {
-  const pos: [number, number, number][] = [[-0.5, 0.2, 0.35], [0.25, 0.2, 0.3], [-0.12, 0.56, 0.32], [0.95, 0.2, 0.5]];
+  const pos: [number, number, number][] = [[-0.5, 0.2, 0.35], [0.25, 0.2, 0.3], [-0.12, 0.56, 0.32]];
   pos.forEach(([lx, y, lz], i) => { p.cil(i % 2 ? LINHO : PANO, lx, y, lz, 0.4, 0.56, 0.66, 8, { y: rnd() }); p.cil(CORDA, lx, y + 0.22, lz, 0.05, 0.2, 0.34, 6); });
-  p.cil(PANO, 1.5, 0.16, 0.75, 0.7, 0.4, 0.5, 8, { x: Math.PI / 2, y: 0.5 }); // saca tombada
-  for (let i = 0; i < 9; i++) p.cx(PALHA, 1.85 + rnd() * 0.5, 0.02, 0.9 + rnd() * 0.5, 0.08, 0.03, 0.08, { y: rnd() * 3 });
-  p.solido(1.9, 0.9, 0.9, 0.35);
+  p.m(sorteia(rnd, ["r_crate_potatoes", "r_crate_onions", "r_crate_carrots"]), 1.15, 0, 0.55, 0.46, 0.2, undefined, true);
+  p.cil(PANO, -1.2, 0.16, 0.75, 0.7, 0.4, 0.5, 8, { x: Math.PI / 2, y: 0.5 }); // saca tombada
+  for (let i = 0; i < 9; i++) p.cx(PALHA, -1.6 + rnd() * 0.5, 0.02, 0.9 + rnd() * 0.5, 0.08, 0.03, 0.08, { y: rnd() * 3 });
+  p.solido(2.2, 0.9, 0.9, 0.4);
 }
-/** Jarros e talhas de barro, de três tamanhos, um com a tampa ao lado. */
+/** Talhas e potes de barro de três tamanhos, a tampa ao lado, o balde de água. */
 function jarros(p: Peca, rnd: () => number): void {
-  jarro(p, -0.55, 0, 0.36, 1.5); jarro(p, 0.2, 0, 0.3, 1.1, BARRO_ESC); jarro(p, 0.72, 0, 0.62, 0.8);
-  if (rnd() < 0.6) jarro(p, -0.05, 0, 0.82, 0.7, BARRO_ESC);
-  p.cil(BARRO_ESC, 1.2, 0.03, 0.4, 0.05, 0.34, 0.34, 9); // tampa no chão
-  p.cil(TAB, -1.15, 0.3, 0.4, 0.6, 0.62, 0.5, 9); p.cil("#2c3a44", -1.15, 0.58, 0.4, 0.03, 0.54, 0.54, 9); // tina com água
-  p.cil(MAD_CLARA, -1.0, 0.72, 0.42, 0.46, 0.04, 0.04, 5, { z: 0.9 }); // concha
+  jarro(p, -0.55, 0, 0.4, 1.9, 0); jarro(p, 0.25, 0, 0.36, 1.5, 1); jarro(p, 0.8, 0, 0.7, 1.15, 2);
+  if (rnd() < 0.6) jarro(p, -0.05, 0, 0.9, 1.0, 4);
+  p.m("r_lid_A", 1.3, 0.11, 0.45, 0.5, 0, { x: -0.5 });
+  p.m("bucket", -1.25, 0, 0.45, 1, rnd() * 3);
+  p.cil(MAD_CLARA, -1.1, 0.5, 0.47, 0.46, 0.04, 0.04, 5, { z: 0.9 }); // concha
   p.solido(2.4, 0.9, 0.9, 0.4);
 }
-/** Arca de tábuas com ferragens, a tampa entreaberta e um pano saindo. */
+/** Arca de ferragens com a manta em cima e um baú menor ao lado. */
 function arca(p: Peca, rnd: () => number): void {
-  p.cx(TAB, 0, 0.3, 0.38, 1.3, 0.6, 0.66); p.cx(MAD, 0, 0.66, 0.34, 1.34, 0.12, 0.7, { x: -0.22 });
-  for (const s of [-0.45, 0.45]) { p.cx(FERRO, s, 0.3, 0.72, 0.1, 0.62, 0.03); p.cx(FERRO, s, 0.67, 0.36, 0.1, 0.14, 0.72, { x: -0.22 }); }
-  p.cx(FERRO, 0, 0.42, 0.73, 0.16, 0.18, 0.04);
-  p.cx(MANTOS[Math.floor(rnd() * 6)]!, 0.3, 0.6, 0.7, 0.4, 0.06, 0.3, { x: 0.5 });
-  p.solido(1.4, 0.8, 0.8, 0.38);
+  p.m("d_trunk_large_B", 0, 0, 0.5, 0.85, 0, undefined, true);
+  mantaDobrada(p, -0.15, 0.82, 0.5, MANTOS[Math.floor(rnd() * 6)]!, 0.2);
+  if (rnd() < 0.6) p.m("d_trunk_small_B", 1.05, 0, 0.5, 0.9, 0.3);
+  else p.m("f_pillow_B", 1.0, 0, 0.55, 0.8, 0.5);
+  p.solido(1.4, 0.9, 0.8, 0.5);
 }
 /** Ferramentas de cabo comprido encostadas na parede, e um balde. */
 function encostados(p: Peca, rnd: () => number): void {
@@ -154,117 +186,155 @@ function encostados(p: Peca, rnd: () => number): void {
     if (i === 1) p.cx(PALHA, lx, 0.2, 0.3, 0.3, 0.38, 0.12, { x: -0.16 }); // vassoura
     if (i === 2) for (let d = 0; d < 4; d++) p.cil(FERRO, lx - 0.14 + d * 0.09, 0.12, 0.31, 0.22, 0.02, 0.02, 4, { x: -0.16 }); // forcado
   });
-  p.cil(TAB, 1.1, 0.2, 0.45, 0.4, 0.42, 0.34, 9); p.cil(FERRO, 1.1, 0.34, 0.45, 0.04, 0.45, 0.45, 9);
-  p.cx(LINHO, 1.1, 0.42, 0.45, 0.3, 0.05, 0.5, { y: 0.4, z: 0.1 }); // pano de chão sobre o balde
+  p.m("bucket", 1.1, 0, 0.45, 1, rnd() * 3);
+  p.cx(LINHO, 1.1, 0.5, 0.45, 0.3, 0.05, 0.5, { y: 0.4, z: 0.1 }); // pano de chão sobre o balde
   p.solido(1.9, 0.6, 1.3, 0.25);
 }
-/** Banco comprido de madeira (tampo, pés, travessa) com o que ficou em cima. */
+/** Banco comprido de madeira com o que ficou em cima. */
 function bancoLongo(p: Peca, rnd: () => number): void {
-  p.cx(TAB, 0, 0.46, 0.4, 2.2, 0.08, 0.44);
-  for (const s of [-0.9, 0.9]) { p.cx(MAD, s, 0.22, 0.4, 0.1, 0.44, 0.4); }
-  p.cx(MAD, 0, 0.16, 0.4, 1.8, 0.06, 0.06);
-  mantaDobrada(p, -0.6, 0.5, 0.4, MANTOS[Math.floor(rnd() * 6)]!, 0.1);
-  if (rnd() < 0.7) { tigela(p, 0.3, 0.5, 0.42); p.cil(MAD_CLARA, 0.42, 0.56, 0.4, 0.26, 0.03, 0.03, 5, { z: 1.1 }); }
-  if (rnd() < 0.7) caneca(p, 0.75, 0.5, 0.36);
-  sandalias(p, 0.2, 0.85, 0.2);
-  p.solido(2.2, 0.5, 0.6, 0.4);
+  p.m("h_bench", 0, 0, 0.45, 1.05, 0, undefined, true);
+  mantaDobrada(p, -0.6, 0.53, 0.45, MANTOS[Math.floor(rnd() * 6)]!, 0.1);
+  if (rnd() < 0.7) { tigela(p, 0.3, 0.53, 0.47); p.cil(MAD_CLARA, 0.42, 0.62, 0.45, 0.26, 0.03, 0.03, 5, { z: 1.1 }); }
+  if (rnd() < 0.7) caneca(p, 0.75, 0.53, 0.4);
+  if (rnd() < 0.5) p.m("f_pillow_A", -0.05, 0.53, 0.45, 0.7, 0.3);
+  sandalias(p, 0.2, 1.0, 0.2);
+  p.solido(2.2, 0.8, 0.6, 0.45);
 }
-/** Esteiras enroladas e um cesto de vime com panos. Baixo: serve nas paredes do lado da câmera. */
+/** Esteiras enroladas e um caixote baixo com panos. Baixo: serve nas paredes do lado da câmera. */
 function esteiras(p: Peca, rnd: () => number): void {
   for (let i = 0; i < 3; i++) p.cil(i % 2 ? PALHA : "#77693f", -0.5 + i * 0.16, 0.16 + (i === 2 ? 0.26 : 0), 0.3 + (i === 2 ? 0.08 : i * 0.3), 1.5, 0.3, 0.3, 8, { z: Math.PI / 2 });
-  p.cil(PALHA, 0.95, 0.2, 0.5, 0.4, 0.62, 0.48, 9); p.cil("#77693f", 0.95, 0.41, 0.5, 0.04, 0.66, 0.66, 9);
-  p.cx(MANTOS[Math.floor(rnd() * 6)]!, 0.95, 0.44, 0.5, 0.4, 0.1, 0.34, { y: rnd() });
+  p.m("r_crate", 1.0, 0, 0.5, 0.42, 0.15, undefined, true);
+  p.cx(MANTOS[Math.floor(rnd() * 6)]!, 1.0, 0.3, 0.5, 0.5, 0.12, 0.44, { y: rnd() });
+  p.m("f_pillow_B", 1.05, 0.36, 0.45, 0.6, rnd() * 3);
   p.solido(2.0, 0.8, 0.6, 0.35);
 }
-/** Barril em pé com tampa servindo de mesa (caneca, vela) e um barrilete deitado no cavalete. */
+/** Barril em pé servindo de mesa (caneca, vela) e os barriletes empilhados. */
 function adega(p: Peca, rnd: () => number): void {
-  p.cil(TAB, -0.5, 0.45, 0.42, 0.9, 0.62, 0.62, 10); for (const y of [0.18, 0.72]) p.cil(FERRO, -0.5, y, 0.42, 0.05, 0.68, 0.68, 10);
-  caneca(p, -0.6, 0.9, 0.36); vela(p, -0.36, 0.9, 0.5, 0.12 + rnd() * 0.1);
-  for (const s of [-0.3, 0.3]) p.cx(MAD, 0.6 + s, 0.16, 0.42, 0.08, 0.32, 0.6);
-  p.cil(TAB, 0.6, 0.52, 0.42, 0.9, 0.56, 0.56, 10, { z: Math.PI / 2 }); for (const s of [-0.28, 0.28]) p.cil(FERRO, 0.6 + s, 0.52, 0.42, 0.05, 0.6, 0.6, 10, { z: Math.PI / 2 });
-  p.cil(BRONZE, 0.6, 0.4, 0.74, 0.14, 0.04, 0.04, 5, { x: Math.PI / 2 });
-  p.cx("#2a2320", 0.6, 0.01, 0.95, 0.4, 0.02, 0.3); // mancha do que pingou
-  p.solido(1.9, 0.8, 1.0, 0.4);
+  p.m("d_barrel_large", -0.6, 0, 0.55, 0.52, rnd() * 3, undefined, true);
+  caneca(p, -0.7, 1.04, 0.5); vela(p, -0.45, 1.04, 0.62, Math.floor(rnd() * 4));
+  p.m("d_barrel_small_stack", 0.65, 0, 0.5, 0.62, 0, undefined, true);
+  if (rnd() < 0.6) frasco(p, 1.45, 0, 0.75, 3);
+  p.cx("#2a2320", 0.6, 0.01, 1.1, 0.4, 0.02, 0.3); // mancha do que pingou
+  p.solido(2.1, 0.9, 1.0, 0.5);
+}
+/** Caixotes de mantimento: o de cima aberto, a tampa encostada. */
+function despensa(p: Peca, rnd: () => number): void {
+  const cx = ["r_crate_potatoes", "r_crate_onions", "r_crate_carrots", "r_crate_cheese"];
+  const o = Math.floor(rnd() * 4);
+  p.m(cx[o % 4]!, -0.55, 0, 0.55, 0.5, 0.05, undefined, true);
+  p.m(cx[(o + 1) % 4]!, 0.55, 0, 0.55, 0.5, -0.08, undefined, true);
+  p.m(cx[(o + 2) % 4]!, 0.0, 0.42, 0.52, 0.5, 0.2);
+  p.m("r_crate_lid", 1.2, 0.44, 0.3, 0.5, 0, { x: -1.15 });
+  if (rnd() < 0.6) jarro(p, -1.3, 0, 0.5, 1.2, 2);
+  p.solido(2.2, 1.0, 0.9, 0.5);
+}
+/** Mesa encostada com a louça como ficou e dois banquinhos, um afastado. */
+function mesa(p: Peca, rnd: () => number): void {
+  p.m(rnd() < 0.5 ? "d_table_medium_decorated_A" : "d_table_medium_tablecloth_decorated_B", 0, 0, 0.75, 0.72, rnd() < 0.5 ? 0 : Math.PI / 2, undefined, true);
+  p.m("d_stool", -1.15, 0, 0.8, 0.8, 0.3); p.m("d_stool", 0.5, 0, 1.75, 0.8, 0.9);
+  if (rnd() < 0.5) p.m("d_stool", 1.2, 0, 0.7, 0.8, 0, { z: Math.PI / 2 });
+  p.solido(1.5, 1.5, 0.9, 0.75);
+}
+/** Caixotes de carga empilhados, um barrilete, a tampa de um aberta. */
+function caixotes(p: Peca, rnd: () => number): void {
+  p.m("d_crates_stacked", -0.35, 0, 0.7, 0.6, rnd() * 0.3, undefined, true);
+  p.m(rnd() < 0.5 ? "d_box_small" : "d_barrel_small", 0.95, 0, 0.55, 0.7, rnd(), undefined, true);
+  if (rnd() < 0.5) p.m("d_box_small", 0.9, 0.7, 0.55, 0.5, rnd());
+  p.solido(2.2, 1.3, 1.1, 0.65);
+}
+/** Criado-mudo com livro e vela, e o baú de quem dormia ao lado. */
+function comoda(p: Peca, rnd: () => number): void {
+  p.m("f_cabinet_small", -0.4, 0, 0.5, 0.85, 0, undefined, true);
+  vela(p, -0.6, 0.85, 0.5, Math.floor(rnd() * 4)); livroDeitado(p, -0.2, 0.85, 0.5, 0.5);
+  p.m("d_trunk_medium_A", 0.7, 0, 0.5, 0.9, 0.1, undefined, true);
+  p.solido(2.0, 0.9, 0.9, 0.5);
 }
 
-const ALTAS = { prateleira, cabide, lenha, sacas, jarros, arca, encostados, bancoLongo, esteiras, adega };
+const ALTAS = { prateleira, cabide, lenha, sacas, jarros, arca, encostados, bancoLongo, esteiras, adega, despensa, mesa, caixotes, comoda };
 type NomeAlta = keyof typeof ALTAS;
-const BAIXAS: NomeAlta[] = ["sacas", "jarros", "arca", "esteiras", "bancoLongo"];
+const BAIXAS: NomeAlta[] = ["sacas", "jarros", "arca", "esteiras", "bancoLongo", "despensa", "comoda"];
 
 // ------------------------------------------------------------------------------------------------
 // LARGADOS: grupos baixos no chão, sem colisor
 // ------------------------------------------------------------------------------------------------
 type Largado = "refeicao" | "jogo" | "costura" | "vigilia" | "fuga" | "brinquedos" | "oficio" | "dormida" | "escrita" | "lanterna";
 const LARGADOS: Record<Largado, (p: Peca, rnd: () => number) => void> = {
-  // Um pano no chão, tigelas, uma colher caída, a caneca virada: comiam quando parou.
+  // Um pano no chão, tigelas, a panela com o resto, a garrafa virada: comiam quando parou.
   refeicao(p, rnd) {
     p.cx(LINHO, 0, 0.012, 0, 1.5, 0.02, 1.1, { y: 0.1 });
-    for (let i = 0; i < 3; i++) tigela(p, -0.45 + i * 0.45, 0.02, -0.15 + (i % 2) * 0.3);
+    tigela(p, -0.45, 0.02, -0.15); tigela(p, 0, 0.02, 0.2, 1, true); tigela(p, 0.45, 0.02, -0.2, 0.8);
+    p.m("r_pot_A_stew", -0.1, 0.02, -0.55, 0.36, rnd() * 3);
+    p.m("d_plate_food_B", 0.5, 0.02, 0.3, 0.34, rnd() * 3);
+    p.m("d_bottle_A_brown", -0.75, 0.07, 0.45, 0.36, rnd() * 3, { z: Math.PI / 2 });
     p.cil(MAD_CLARA, 0.2, 0.04, 0.42, 0.26, 0.03, 0.03, 5, { z: Math.PI / 2, y: rnd() * 3 });
-    p.cil(BARRO, -0.5, 0.07, 0.4, 0.16, 0.13, 0.11, 7, { x: Math.PI / 2, y: rnd() * 3 });
-    p.cx("#6b4a2a", 0.5, 0.06, -0.35, 0.3, 0.1, 0.2, { y: 0.4 }); // pão
-    jarro(p, 0.85, 0, 0.3, 0.6);
+    jarro(p, 0.95, 0, 0.3, 0.75, 3);
   },
-  // Tabuleiro riscado com pedras claras e escuras, dois assentos: um jogo no meio.
+  // Mesa baixa com o tabuleiro riscado, pedras claras e escuras, dois banquinhos: um jogo no meio.
   jogo(p) {
-    p.cx(TAB, 0, 0.03, 0, 0.7, 0.05, 0.7);
-    for (let i = 1; i < 4; i++) { p.cx(CARVAO, -0.35 + i * 0.175, 0.058, 0, 0.012, 0.005, 0.66); p.cx(CARVAO, 0, 0.058, -0.35 + i * 0.175, 0.66, 0.005, 0.012); }
-    [[-0.26, -0.09], [-0.09, 0.26], [0.09, -0.26], [0.26, 0.09], [0.09, 0.09]].forEach(([lx, lz], i) => p.cil(i % 2 ? OSSO : CARVAO, lx!, 0.075, lz!, 0.03, 0.09, 0.11, 6));
-    for (const s of [-1, 1]) p.cil(MAD, s * 0.85, 0.14, 0, 0.28, 0.4, 0.44, 8);
-    p.cil(OSSO, 0.6, 0.02, 0.5, 0.03, 0.09, 0.11, 6); p.cil(CARVAO, 0.7, 0.02, 0.42, 0.03, 0.09, 0.11, 6);
+    p.m("f_table_low", 0, 0, 0, 0.42);
+    const y = 0.21;
+    for (let i = 1; i < 4; i++) { p.cx(CARVAO, -0.28 + i * 0.14, y + 0.004, 0, 0.012, 0.005, 0.5); p.cx(CARVAO, 0, y + 0.004, -0.25 + i * 0.125, 0.56, 0.005, 0.012); }
+    [[-0.21, -0.06], [-0.07, 0.19], [0.07, -0.19], [0.21, 0.06], [0.07, 0.06]].forEach(([lx, lz], i) => p.cil(i % 2 ? OSSO : CARVAO, lx!, y + 0.02, lz!, 0.03, 0.09, 0.11, 6));
+    p.m("d_stool", -0.95, 0, 0, 0.7, 0.2); p.m("d_stool", 0.95, 0, 0.1, 0.7, 1.1);
+    p.cil(OSSO, 0.6, 0.02, 0.6, 0.03, 0.09, 0.11, 6); p.cil(CARVAO, 0.7, 0.02, 0.52, 0.03, 0.09, 0.11, 6);
   },
-  // Cesto de costura, novelos, um pano pela metade no bastidor.
+  // Caixote de costura, novelos, a almofada de quem sentava, um pano pela metade.
   costura(p, rnd) {
-    p.cil(PALHA, 0, 0.14, 0, 0.28, 0.56, 0.44, 9);
-    for (let i = 0; i < 3; i++) p.cil(MANTOS[(i * 2) % 6]!, -0.12 + i * 0.12, 0.3, -0.06 + (i % 2) * 0.12, 0.14, 0.16, 0.16, 6);
-    p.cil(MAD_CLARA, 0.7, 0.03, 0.2, 0.04, 0.6, 0.6, 12); p.cil(LINHO, 0.7, 0.045, 0.2, 0.03, 0.52, 0.52, 12);
-    p.cx(MANTOS[Math.floor(rnd() * 6)]!, -0.6, 0.02, 0.4, 0.8, 0.03, 0.5, { y: 0.5 });
-    p.cil(MAD, -0.7, 0.13, -0.5, 0.26, 0.36, 0.4, 8); // banquinho
+    p.m("r_crate", 0, 0, 0, 0.3, 0.2);
+    for (let i = 0; i < 3; i++) p.cil(MANTOS[(i * 2) % 6]!, -0.12 + i * 0.12, 0.2, -0.06 + (i % 2) * 0.12, 0.14, 0.16, 0.16, 6);
+    p.cil(MAD_CLARA, 0.75, 0.03, 0.25, 0.04, 0.6, 0.6, 12); p.cil(LINHO, 0.75, 0.045, 0.25, 0.03, 0.52, 0.52, 12);
+    p.cx(MANTOS[Math.floor(rnd() * 6)]!, -0.6, 0.02, 0.45, 0.8, 0.03, 0.5, { y: 0.5 });
+    p.m("f_chair_stool_wood", -0.75, 0, -0.5, 0.75, rnd()); p.m("f_pillow_A", -0.75, 0.37, -0.5, 0.6, rnd());
   },
-  // Banquinho, toco de vela, manta nos ombros de ninguém: alguém ficou acordado.
+  // Banquinho, toco de vela, livro no chão, manta nos ombros de ninguém: alguém ficou acordado.
   vigilia(p, rnd) {
-    p.cil(MAD, 0, 0.15, 0, 0.06, 0.4, 0.4, 8); for (let i = 0; i < 3; i++) p.cil(MAD, Math.cos(i * 2.1) * 0.13, 0.07, Math.sin(i * 2.1) * 0.13, 0.14, 0.05, 0.05, 5);
-    p.cx(MANTOS[Math.floor(rnd() * 6)]!, 0.1, 0.03, 0.5, 0.9, 0.05, 0.6, { y: 0.7 });
-    vela(p, 0.6, 0, -0.2, 0.06); p.cx(CERA, 0.66, 0.01, -0.12, 0.16, 0.012, 0.12, { y: 0.4 });
-    caneca(p, -0.45, 0, -0.2);
+    p.m("d_stool", 0, 0, 0, 0.75, rnd());
+    p.cx(MANTOS[Math.floor(rnd() * 6)]!, 0.1, 0.03, 0.6, 0.9, 0.05, 0.6, { y: 0.7 });
+    vela(p, 0.65, 0, -0.2, 0); p.cx(CERA, 0.71, 0.01, -0.12, 0.2, 0.012, 0.16, { y: 0.4 });
+    livroDeitado(p, -0.55, 0, 0.35, rnd() * 3);
+    caneca(p, -0.5, 0, -0.25);
   },
-  // Banco virado, trouxa caída, sandálias cada uma para um lado: saíram correndo.
+  // Banco virado, trouxa caída, prato emborcado, sandálias cada uma para um lado: saíram correndo.
   fuga(p, rnd) {
-    p.cil(MAD, 0, 0.2, 0, 0.06, 0.4, 0.4, 8, { x: Math.PI / 2 }); for (let i = 0; i < 3; i++) p.cil(MAD, 0.1, 0.2 + Math.cos(i * 2.1) * 0.13, Math.sin(i * 2.1) * 0.13, 0.14, 0.05, 0.05, 5, { z: Math.PI / 2 });
+    p.m("d_stool", 0, 0.28, 0, 0.75, rnd() * 3, { z: Math.PI / 2 });
     p.cil(PANO, 0.9, 0.16, 0.4, 0.3, 0.3, 0.44, 8); p.cil(CORDA, 0.9, 0.32, 0.4, 0.05, 0.12, 0.2, 6);
+    p.m("d_plate", -0.7, 0.04, -0.5, 0.34, 0, { x: Math.PI }); tigela(p, -0.2, 0, -0.9, 0.9, true);
     p.cx(COURO, -0.5, 0.035, 0.6, 0.12, 0.05, 0.28, { y: rnd() * 3 }); p.cx(COURO, 0.3, 0.035, -0.7, 0.12, 0.05, 0.28, { y: rnd() * 3 });
     for (let i = 0; i < 4; i++) p.cil(OSSO, 1.2 + i * 0.16, 0.02, 0.9 + (i % 2) * 0.14, 0.03, 0.08, 0.1, 6); // o que rolou da trouxa
   },
-  // Boneca de pano, pião, blocos, um carrinho de madeira.
+  // Boneca de pano, pião, blocos, um carrinho de madeira, a almofada.
   brinquedos(p, rnd) {
     p.cx(LINHO, 0, 0.05, 0, 0.16, 0.1, 0.4, { y: 0.4 }); p.cil(LINHO, -0.07, 0.07, -0.22, 0.14, 0.14, 0.14, 6); p.cx(MANTOS[0]!, 0.02, 0.06, 0.06, 0.2, 0.1, 0.2, { y: 0.4 });
     p.cil(MAD_CLARA, 0.6, 0.07, 0.2, 0.14, 0.02, 0.16, 6, { z: 0.6 });
     for (let i = 0; i < 4; i++) p.cx(MANTOS[(i + 2) % 6]!, -0.6 + (i % 2) * 0.2, 0.07 + (i > 1 ? 0.14 : 0), 0.5, 0.14, 0.14, 0.14, { y: rnd() });
     p.cx(TAB, 0.5, 0.1, -0.5, 0.36, 0.1, 0.2, { y: 0.3 }); for (const s of [-1, 1]) for (const d of [-0.11, 0.11]) p.cil(MAD, 0.5 + d, 0.06, -0.5 + s * 0.11, 0.03, 0.12, 0.12, 7, { x: Math.PI / 2 });
+    p.m("f_pillow_B", -0.5, 0, -0.5, 0.75, rnd() * 3);
   },
-  // Caixa de ferramentas aberta, uma peça por acabar, serragem.
+  // Caixa de ferramentas, uma peça por acabar, serragem.
   oficio(p, rnd) {
-    p.cx(TAB, 0, 0.1, 0, 0.7, 0.2, 0.34); p.cx(MAD, 0, 0.26, 0, 0.6, 0.04, 0.04);
+    p.m("d_box_small", 0, 0, 0, 0.42, rnd());
     p.cil(MAD_CLARA, -0.6, 0.03, 0.4, 0.34, 0.04, 0.04, 6, { z: Math.PI / 2, y: 0.6 }); p.cx(FERRO, -0.44, 0.04, 0.5, 0.12, 0.07, 0.07, { y: 0.6 });
     p.cx(FERRO, 0.6, 0.02, 0.3, 0.3, 0.03, 0.04, { y: 1.1 }); p.cx(MAD_CLARA, 0.5, 0.05, -0.5, 0.5, 0.1, 0.24, { y: 0.3 });
     for (let i = 0; i < 8; i++) p.cx(MAD_CLARA, 0.3 + rnd() * 0.6, 0.012, -0.8 + rnd() * 0.6, 0.1, 0.02, 0.04, { y: rnd() * 3 });
+    p.m("d_stool", -0.8, 0, -0.5, 0.7, rnd());
   },
-  // Esteira, manta amarrotada, travesseiro de palha, sandálias ao lado: alguém dormia aqui.
+  // Colchão no chão com a manta e o travesseiro, sandálias ao lado: alguém dormia aqui.
   dormida(p, rnd) {
-    p.cx(PALHA, 0, 0.02, 0, 0.9, 0.04, 1.9); p.cx(MANTOS[Math.floor(rnd() * 6)]!, 0.08, 0.07, -0.25, 0.8, 0.08, 1.1, { y: 0.14 });
-    p.cx(LINHO, 0, 0.09, 0.72, 0.5, 0.12, 0.3, { y: -0.2 });
-    sandalias(p, 0.7, 0.3, 0.3); caneca(p, -0.65, 0, 0.6); vela(p, -0.68, 0, 0.3, 0.08);
+    p.m("d_bed_floor", 0, 0, 0, 0.68);
+    sandalias(p, 0.8, 0.3, 0.3); caneca(p, -0.75, 0, 0.6); vela(p, -0.78, 0, 0.25, Math.floor(rnd() * 4));
   },
-  // Tábua de escrever no chão, folhas, tinteiro virado e a mancha.
+  // Livros no chão, um aberto, folhas, tinteiro virado e a mancha.
   escrita(p, rnd) {
-    p.cx(TAB, 0, 0.04, 0, 0.7, 0.05, 0.5, { z: 0.04 });
-    for (let i = 0; i < 6; i++) p.cx("#b4a585", -0.3 + rnd() * 1.2, 0.07 + i * 0.004, -0.3 + rnd() * 0.9, 0.26, 0.008, 0.36, { y: rnd() * 3 });
-    p.cil(CARVAO, 0.5, 0.05, 0.1, 0.1, 0.08, 0.1, 6, { x: Math.PI / 2 }); p.cil("#141218", 0.66, 0.012, 0.14, 0.01, 0.4, 0.4, 9);
-    p.cil(OSSO, -0.2, 0.08, 0.1, 0.3, 0.015, 0.02, 4, { z: Math.PI / 2, y: 0.5 }); // pena
+    p.m("f_book_set", 0, 0, 0, 0.6, rnd());
+    livroDeitado(p, 0.55, 0, -0.3, rnd() * 3); livroDeitado(p, 0.6, 0.18, -0.26, rnd() * 3);
+    for (let i = 0; i < 6; i++) p.cx("#b4a585", -0.3 + rnd() * 1.2, 0.012 + i * 0.004, 0.3 + rnd() * 0.7, 0.26, 0.008, 0.36, { y: rnd() * 3 });
+    p.cil(CARVAO, 0.5, 0.05, 0.3, 0.1, 0.08, 0.1, 6, { x: Math.PI / 2 }); p.cil("#141218", 0.66, 0.012, 0.34, 0.01, 0.4, 0.4, 9);
+    p.cil(OSSO, -0.2, 0.03, 0.4, 0.3, 0.015, 0.02, 4, { z: Math.PI / 2, y: 0.5 }); // pena
+    vela(p, -0.6, 0, -0.2, 1);
   },
   // Lanterna tombada, o vidro partido, o óleo derramado.
   lanterna(p, rnd) {
-    p.cx(FERRO, 0, 0.1, 0, 0.2, 0.2, 0.36, { y: rnd() * 3 }); p.cil(FERRO, 0.24, 0.1, 0.1, 0.1, 0.03, 0.22, 4, { z: Math.PI / 2 });
+    p.m("h_lantern_hanging", 0, 0.14, 0, 0.5, rnd() * 3, { z: Math.PI / 2 });
     for (let i = 0; i < 5; i++) p.cx(VIDRO, -0.2 + rnd() * 0.5, 0.012, 0.25 + rnd() * 0.4, 0.07, 0.01, 0.05, { y: rnd() * 3 });
     p.cil("#1a1713", -0.3, 0.008, -0.2, 0.008, 0.7, 0.7, 10);
     mantaDobrada(p, 0.8, 0, -0.4, MANTOS[Math.floor(rnd() * 6)]!, 0.6);
@@ -276,18 +346,18 @@ const LARGADOS: Record<Largado, (p: Peca, rnd: () => number) => void> = {
 // ------------------------------------------------------------------------------------------------
 interface Receita { paredes: [NomeAlta, Recheio?][]; largados: Largado[] }
 const RECEITAS: Record<string, Receita> = {
-  C1: { paredes: [["cabide"], ["prateleira", "louca"], ["esteiras"], ["bancoLongo"], ["arca"], ["jarros"], ["lenha"]], largados: ["vigilia", "dormida", "refeicao", "fuga", "costura"] },
-  C2: { paredes: [["lenha"], ["sacas"], ["encostados"], ["adega"], ["cabide"], ["prateleira", "ferramentas"], ["jarros"]], largados: ["refeicao", "dormida", "jogo", "oficio", "lanterna"] },
-  C3: { paredes: [["jarros"], ["encostados"], ["prateleira", "louca"], ["cabide"], ["adega"], ["esteiras"], ["bancoLongo"]], largados: ["fuga", "costura", "refeicao", "lanterna", "fuga"] },
-  C4: { paredes: [["prateleira", "livros"], ["arca"], ["prateleira", "frascos"], ["bancoLongo"], ["cabide"], ["sacas"], ["prateleira", "livros"]], largados: ["escrita", "jogo", "vigilia", "escrita", "lanterna"] },
-  C5: { paredes: [["cabide"], ["prateleira", "frascos"], ["esteiras"], ["jarros"], ["bancoLongo"], ["arca"], ["lenha"]], largados: ["vigilia", "costura", "dormida", "vigilia", "refeicao"] },
-  C6: { paredes: [["prateleira", "ferramentas"], ["encostados"], ["prateleira", "lanternas"], ["lenha"], ["adega"], ["sacas"], ["cabide"]], largados: ["oficio", "refeicao", "lanterna", "oficio", "jogo"] },
+  C1: { paredes: [["cabide"], ["prateleira", "louca"], ["mesa"], ["bancoLongo"], ["arca"], ["jarros"], ["lenha"], ["comoda"], ["esteiras"]], largados: ["vigilia", "dormida", "refeicao", "fuga", "costura"] },
+  C2: { paredes: [["lenha"], ["despensa"], ["encostados"], ["adega"], ["cabide"], ["prateleira", "ferramentas"], ["caixotes"], ["sacas"], ["mesa"]], largados: ["refeicao", "dormida", "jogo", "oficio", "lanterna"] },
+  C3: { paredes: [["jarros"], ["encostados"], ["prateleira", "louca"], ["cabide"], ["adega"], ["mesa"], ["bancoLongo"], ["caixotes"], ["esteiras"]], largados: ["fuga", "costura", "refeicao", "lanterna", "fuga"] },
+  C4: { paredes: [["prateleira", "livros"], ["comoda"], ["prateleira", "frascos"], ["mesa"], ["cabide"], ["arca"], ["prateleira", "livros"], ["bancoLongo"]], largados: ["escrita", "jogo", "vigilia", "escrita", "lanterna"] },
+  C5: { paredes: [["cabide"], ["prateleira", "frascos"], ["comoda"], ["jarros"], ["bancoLongo"], ["arca"], ["lenha"], ["esteiras"]], largados: ["vigilia", "costura", "dormida", "vigilia", "refeicao"] },
+  C6: { paredes: [["prateleira", "ferramentas"], ["caixotes"], ["prateleira", "lanternas"], ["lenha"], ["adega"], ["encostados"], ["cabide"], ["despensa"]], largados: ["oficio", "refeicao", "lanterna", "oficio", "jogo"] },
   C7: { paredes: [["cabide"], ["lenha"], ["bancoLongo"], ["jarros"], ["esteiras"], ["cabide"], ["arca"]], largados: ["vigilia", "dormida", "refeicao", "lanterna", "vigilia"] },
-  arquivo: { paredes: [["prateleira", "livros"], ["prateleira", "frascos"], ["arca"], ["bancoLongo"], ["cabide"], ["prateleira", "livros"], ["esteiras"]], largados: ["escrita", "escrita", "vigilia", "lanterna", "jogo"] },
-  cozinha: { paredes: [["prateleira", "louca"], ["sacas"], ["jarros"], ["adega"], ["lenha"], ["prateleira", "frascos"], ["encostados"]], largados: ["refeicao", "refeicao", "fuga", "jogo", "refeicao"] },
-  pedreira: { paredes: [["encostados"], ["prateleira", "ferramentas"], ["bancoLongo"], ["jarros"], ["cabide"], ["sacas"], ["lenha"]], largados: ["oficio", "refeicao", "oficio", "dormida", "lanterna"] },
-  dormitorio: { paredes: [["cabide"], ["arca"], ["prateleira", "louca"], ["esteiras"], ["bancoLongo"], ["arca"], ["jarros"]], largados: ["brinquedos", "costura", "brinquedos", "vigilia", "dormida"] },
-  lanternas: { paredes: [["prateleira", "lanternas"], ["prateleira", "ferramentas"], ["arca"], ["encostados"], ["adega"], ["prateleira", "lanternas"], ["bancoLongo"]], largados: ["oficio", "lanterna", "vigilia", "lanterna", "refeicao"] },
+  arquivo: { paredes: [["prateleira", "livros"], ["prateleira", "frascos"], ["comoda"], ["mesa"], ["cabide"], ["prateleira", "livros"], ["arca"], ["bancoLongo"]], largados: ["escrita", "escrita", "vigilia", "lanterna", "jogo"] },
+  cozinha: { paredes: [["prateleira", "louca"], ["despensa"], ["jarros"], ["adega"], ["mesa"], ["prateleira", "frascos"], ["lenha"], ["sacas"], ["caixotes"]], largados: ["refeicao", "refeicao", "fuga", "jogo", "refeicao"] },
+  pedreira: { paredes: [["encostados"], ["prateleira", "ferramentas"], ["bancoLongo"], ["caixotes"], ["cabide"], ["jarros"], ["lenha"], ["sacas"]], largados: ["oficio", "refeicao", "oficio", "dormida", "lanterna"] },
+  dormitorio: { paredes: [["cabide"], ["comoda"], ["prateleira", "louca"], ["arca"], ["bancoLongo"], ["comoda"], ["jarros"], ["esteiras"]], largados: ["brinquedos", "costura", "brinquedos", "vigilia", "dormida"] },
+  lanternas: { paredes: [["prateleira", "lanternas"], ["prateleira", "ferramentas"], ["caixotes"], ["encostados"], ["adega"], ["prateleira", "lanternas"], ["bancoLongo"], ["arca"]], largados: ["oficio", "lanterna", "vigilia", "lanterna", "refeicao"] },
 };
 
 /** Em volta do fogo, no estrado: esteira, manta, canecas, lenha miúda, a chaleira. */
@@ -300,8 +370,8 @@ function emVoltaDoFogo(k: CenaKit, rnd: () => number, comLar: boolean): void {
   // Chaleira na trempe, canecas na borda, lenha miúda e o atiçador.
   const lado = rnd() < 0.5 ? 1 : -1;
   for (let i = 0; i < 3; i++) p.cil(FERRO, lado * 1.35 + Math.cos(i * 2.1) * 0.2, y0 + 0.16, -0.9 + Math.sin(i * 2.1) * 0.2, 0.34, 0.03, 0.03, 4, { z: Math.cos(i * 2.1) * 0.3, x: -Math.sin(i * 2.1) * 0.3 });
-  p.cil(FERRO, lado * 1.35, y0 + 0.42, -0.9, 0.22, 0.26, 0.34, 8); p.cil(FERRO, lado * 1.35, y0 + 0.56, -0.9, 0.04, 0.16, 0.16, 6); p.cx(FERRO, lado * 1.53, y0 + 0.44, -0.9, 0.14, 0.04, 0.04, { z: 0.5 });
-  caneca(p, -lado * 0.9, y0, -1.2); caneca(p, -lado * 1.3, y0, -1.05, BARRO_ESC); tigela(p, -lado * 1.75, y0, -1.3);
+  p.m("r_pot_B", lado * 1.35, y0 + 0.3, -0.9, 0.36, rnd() * 3); p.m("r_lid_A", lado * 1.35, y0 + 0.47, -0.9, 0.27);
+  caneca(p, -lado * 0.9, y0, -1.2); caneca(p, -lado * 1.3, y0, -1.05, BARRO_ESC); tigela(p, -lado * 1.75, y0 + 0.08, -1.3); p.m("d_plate_stack", -lado * 2.15, y0 + 0.08, -1.05, 0.32);
   for (let i = 0; i < 5; i++) p.cil(i % 2 ? TAB : MAD_CLARA, -lado * 1.5 + (i % 3) * 0.13, y0 + 0.06 + Math.floor(i / 3) * 0.11, 1.4, 0.6, 0.11, 0.12, 6, { z: Math.PI / 2, y: 0.2 });
   p.cil(FERRO, lado * 0.4, y0 + 0.03, -1.5, 0.9, 0.03, 0.03, 5, { z: Math.PI / 2, y: 0.3 });
   mantaDobrada(p, lado * 2.9, y0 + 0.5, 0.7, MANTOS[Math.floor(rnd() * 6)]!, 0.1);
