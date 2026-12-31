@@ -71,6 +71,16 @@ import {
   playStairs,
   playGuardianVoice,
   CombatDirector,
+  ObjetosVivos,
+  Perigos,
+  Dicas,
+  nar,
+  OBJETOS,
+  Falas,
+  playObjeto,
+  VOZES,
+  TURNOS,
+  type SalaId,
   CombatHud,
   Onboarding,
   DamageNumbers,
@@ -300,6 +310,8 @@ async function main(): Promise<void> {
       takeFragment: () => { if (currentRoom && !fragmentTaken) { const b = currentRoom.brazier; hero.teleport(new Vector3(b.x + 3, 1.5, b.z - 0.6)); } }, // DEV: encosta no relicário (colhe a estilha) fora do gatilho do alçapão
       clear: () => combat.clearEnemies(), // DEV: limpa a sala (libera o relicário)
       die: () => platform.events.emit("hero:died", {}), // DEV: derrota
+      objetos: () => objetos, // DEV
+      perigos: () => perigos, // DEV
       ficha, // DEV: a ficha viva (nível, itens, missões)
       recalcular: () => recalcularHeroi(),
       xp: (n: number) => ganharXp(n),
@@ -358,6 +370,7 @@ async function main(): Promise<void> {
   let stepPy = 0;
   let stepPz = 0;
   let passageOpen = false;
+  let alcapaoArmado = true; // o alçapão abriu debaixo dela: só leva quem sair e voltar, ou tocar [R]
   // NARRATIVA (W8): a Acendedora desce o poço para reacender a GRANDE BRASA no fundo. Cada
   // câmara guarda uma ESTILHA de Brasa (no relicário/altar) que os mortos velam; recuperá-la
   // (limpar a sala + tocar o relicário) libera a descida. Só no FUNDO (andar final), com as
@@ -365,6 +378,15 @@ async function main(): Promise<void> {
   let fragments = 0; // estilhas de Brasa recuperadas até agora
   let fragmentTaken = false; // estilha do andar atual já recuperada?
   const readShown = new Set<string>(); // inscrições/pergaminhos já lidos neste andar
+  const dicas = new Dicas((t, ms) => gameHud.toast(t, ms));
+  let perigos: Perigos | null = null; // o que o mural anuncia: chão que cede, mós, grades, fissura, anel
+  let objetos: ObjetosVivos | null = null; // o que se quebra, acende, tomba e vasculha nesta sala
+  const falas = new Falas(document.body);
+  const NOME_SEC = 0.9; // segurar [R] junto de quem está de joelhos
+  let nomeando: { quem: Skeleton | null; t: number } = { quem: null, t: 0 };
+  let gestoTexto = "";
+  let lembrancaAte = 0;
+  let gestoSolto = true; // [R] precisa ser solto entre um gesto e outro
   let nearReadable: Room["readables"][number] | null = null;
   let bossChannelT = 0; // canalização da Brasa central DURANTE o confronto do Guardião
   const BOSS_CHANNEL_SEC = 1.1;
@@ -427,12 +449,13 @@ async function main(): Promise<void> {
     fagulhaEl.style.display = gameActive ? "" : "none";
   };
   // Cada morto desperto derrotado credita a Fagulha DELE (cinza quente; varia por tipo).
-  platform.events.on<{ reward: number; kind?: string; nomeado?: string; chefe?: boolean }>("enemy:died", ({ reward, kind, nomeado }) => {
+  platform.events.on<{ reward: number; kind?: string; nomeado?: string; chefe?: boolean; emPaz?: boolean }>("enemy:died", ({ reward, kind, nomeado, emPaz }) => {
     fagulhas += Math.round(reward * (1 + ficha.bonus().cinza));
     updateFagulhaHud();
     if (kind) ficha.contarMorto(kind);
     const nome = NOMEADOS.find((n) => n.id === nomeado);
-    ganharXp(reward * 5 + (nome ? 40 : 0));
+    ganharXp(reward * (emPaz ? 9 : 5) + (nome ? 40 : 0)); // devolver o nome ensina mais do que derrubar
+    if (emPaz && ficha.lembrarComum()) gameHud.toast(F("nomesPonto", { n: ficha.devolvidos }), 3600);
     if (!nome || !ficha.devolverNome(nome.id)) return;
     // Chamado pelo nome: ele lembra quem foi, descansa e deixa a peça que era dele.
     gameHud.say("voz", nome.cai, 7000, nome.nome);
@@ -486,11 +509,11 @@ async function main(): Promise<void> {
   };
   // Enche a barra causando dano (combat:hit) e apanhando (hero:hit).
   platform.events.on<{ damage: number }>("combat:hit", ({ damage }) => {
-    brasaMeter = Math.min(100, brasaMeter + (damage ?? 8) * 0.7 * (ficha.tem("erupcao_faminta") ? 1.5 : 1));
+    brasaMeter = Math.min(100, brasaMeter + (damage ?? 8) * 0.2 * (ficha.tem("erupcao_faminta") ? 1.5 : 1));
     updateBrasaHud();
   });
   platform.events.on("hero:hit", () => {
-    brasaMeter = Math.min(100, brasaMeter + 7);
+    brasaMeter = Math.min(100, brasaMeter + 4);
     updateBrasaHud();
   });
 
@@ -603,6 +626,13 @@ async function main(): Promise<void> {
     currentRoom?.dispose();
     corpoLembrado?.dispose();
     corpoLembrado = null;
+    objetos?.dispose();
+    objetos = null;
+    perigos?.dispose();
+    perigos = null;
+    falas.limpar();
+    nomeando = { quem: null, t: 0 };
+    combat.setCenario(null);
     currentBoss = null;
     formacao = null;
     lateral = null;
@@ -620,10 +650,88 @@ async function main(): Promise<void> {
     camera.snap(room.spawn); // cola a câmera atrás do herói na nova sala (sem varrer o cenário)
     hero.combat.refillSpark(); // entra com a fagulha cheia
     combat.setEnemyBounds(room.enemyBounds); // inimigos não recuam para trás do altar/paredes
+    if (!def.antessala) {
+      const b = room.enemyBounds;
+      const salaId = (def.lateral?.id ?? `C${def.index + 1}`) as SalaId;
+      const evitar = [
+        { x: room.spawn.x, z: room.spawn.z, r: 2.6 }, { x: room.exit.x, z: room.exit.z, r: room.exit.radius + 0.4 }, { x: room.brazier.x, z: room.brazier.z, r: 3 },
+        ...room.readables.map((r) => ({ x: r.x, z: r.z, r: 0.7 })),
+      ];
+      // O que o mural anunciou: montado antes dos objetos, que se acomodam em volta.
+      perigos = new Perigos(scene, def.lateral ? [] : CAMARAS[def.index]!.perigos, b, evitar, {
+        combate: combat, objetos: () => objetos, heroi: () => hero.position, faseDoChefe: () => currentBoss?.currentPhase ?? 1, som: playObjeto, brasaZ: room.brazier.z,
+        ensinar: (id) => dicas.ensinar(id),
+        levar: (x, z) => hero.teleport(new Vector3(Math.max(b.minX, Math.min(b.maxX, x)), 1.2, Math.max(b.minZ, Math.min(b.maxZ, z)))),
+      });
+      objetos = new ObjetosVivos(scene, OBJETOS[salaId], b.maxX + 1.5, -b.minZ + 1.5, b, [...evitar, ...perigos.zonas], room.brazier, {
+        combate: combat,
+        som: playObjeto,
+        achou: (o, i) => {
+          if (o.texto) gameHud.say("inscricao", o.texto, 6500);
+          if (marcarLido(`o:${salaId}:${i}`)) ganharXp(10);
+          if (!o.cinza) return;
+          fagulhas += o.cinza;
+          updateFagulhaHud();
+          gameHud.toast(F("achouCinza", { n: o.cinza }), 1800);
+        },
+      });
+      combat.setCenario(objetos, objetos.obstaculos);
+    }
     combat.setStrikeProps(room.strikeProps); // vasos quebráveis / cadeiras chutáveis desta sala
     commit.id = null;
     commit.t = 0;
     return room;
+  };
+
+  // --- Objetos vivos e gente que ainda trabalha -----------------------------------------------------------------
+
+  /** Liga as falas de um morto: o que murmura, o que grita ao notar, queimar, cair de joelhos. */
+  const darVoz = (e: Skeleton): void => {
+    const v = VOZES[e.kind];
+    let n = Math.floor(Math.random() * 7);
+    const pos = (): { x: number; y: number; z: number } | null => (e.health.alive ? { x: e.torsoPos.x, y: e.torsoPos.y + 1.5, z: e.torsoPos.z } : null);
+    e.aoSentir = (q) => {
+      if (q === "rotina") return falas.dizer(e, v.rotina[n++ % v.rotina.length]!, pos, 3.4);
+      if (q === "nota") return falas.dizer(e, v.nota[n++ % v.nota.length]!, pos, 1.8);
+      if (q === "fogo") return falas.dizer(e, v.fogo, pos, 1.5);
+      if (q === "joelho") return falas.dizer(e, v.joelho, pos, 6);
+      falas.dizer(e, v.nota[0]!, pos, 1.4);
+    };
+  };
+  /** O gesto disponível agora numa câmara: o nome de quem está de joelhos vem antes de qualquer objeto. */
+  const updateGestos = (dt: number): void => {
+    gestoTexto = "";
+    if (route.inAntessala || !currentRoom || descending || defeated || modalOpen) return;
+    const pressionado = input.isHeld("interact");
+    if (!pressionado) gestoSolto = true;
+    const quem = combat.ajoelhadoPerto();
+    if (quem) {
+      gestoTexto = F("gestoNome", { k: keyText("interact") });
+      if (!pressionado || !gestoSolto) { nomeando = { quem: null, t: 0 }; return; }
+      if (nomeando.quem !== quem) nomeando = { quem, t: 0 };
+      quem.ouvir();
+      nomeando.t += dt / NOME_SEC;
+      if (nomeando.t < 1) return;
+      nomeando = { quem: null, t: 0 };
+      gestoSolto = false;
+      const g = VOZES[quem.kind].gente;
+      const [nome, lembranca] = g[(ficha.devolvidos + floorIndex) % g.length]!;
+      const p = quem.torsoPos.clone();
+      falas.dizer("nome", nome, () => ({ x: p.x, y: p.y + 1.1, z: p.z }), 3.2, "nome");
+      gameHud.say("voz", lembranca, 5200, nome);
+      lembrancaAte = performance.now() + 4200; // quem acorda depois espera a lembrança acabar
+      combat.devolverNome(quem);
+      return;
+    }
+    nomeando = { quem: null, t: 0 };
+    const o = objetos?.perto(hero.position.x, hero.position.z);
+    if (!o) return;
+    const k = keyText("interact");
+    const nome = o.forma ? T[`obj_${o.forma}` as keyof typeof T] : "";
+    gestoTexto = o.gesto === "acender" ? F("gestoAcender", { k }) : o.gesto === "tocar" ? F("gestoTocar", { k }) : o.gesto === "aticar" ? F("gestoAticar", { k }) : o.gesto === "servir" ? F("gestoServir", { k }) : o.gesto === "olhar" ? F("gestoOlhar", { k }) : F(o.gesto === "derrubar" ? "gestoDerrubar" : "gestoVasculhar", { k, o: nome });
+    if (!pressionado || !gestoSolto) return;
+    gestoSolto = false;
+    o.agir();
   };
 
   // --- RPG: quem acorda, quando e onde -------------------------------------------------------------------------
@@ -632,6 +740,7 @@ async function main(): Promise<void> {
   let sorte = mulberry32(1); // posições determinísticas por (semente da run + andar)
   /** Prepara os grupos de uma câmara e põe de pé quem já espera acordado. */
   const comporFormacao = (gs: Grupo[], andar: number): void => {
+    combat.setTurnos(TURNOS(andar));
     sorte = mulberry32(runSeed + andar * 1009 + (lateral ? 501 : 0));
     formacao = new Formacao(gs);
     // O morto com nome é o último do tipo dele a acordar, e só até ouvir o nome uma vez.
@@ -668,9 +777,15 @@ async function main(): Promise<void> {
       const eNome = n && nomeadoPendente?.grupo === g.id && nomeadoPendente.kind === kind;
       if (eNome) nomeadoPendente = null;
       const nomeado = eNome ? { id: n.id, nome: n.nome, titulo: n.titulo, vida: n.vida, dano: n.dano, escala: n.escala } : undefined;
-      if (eNome && !descending) window.setTimeout(() => gameHud.say("voz", n.acorda, 5200, n.nome), 500);
+      if (eNome && !descending) window.setTimeout(() => { if (combat.nomeadoVivo?.nome === n.nome) gameHud.say("voz", n.acorda, 5200, n.nome); }, Math.max(500, lembrancaAte - performance.now()));
       else if (eNome) window.setTimeout(() => { if (combat.nomeadoVivo?.nome === n.nome) gameHud.say("voz", n.acorda, 5200, n.nome); }, 5600);
-      return combat.addSkeleton(new Vector3(x, 0, z), { kind, respawns: false, andar, nomeado });
+      // Quem já estava de pé está no meio do trabalho de vida: anda entre dois pontos até notar alguém.
+      const passeio = g.quando.tipo === "entrar"
+        ? [new Vector3(x, 0, z), ...[2.6, -2.2].map((d, i) => { const r = sorte() * Math.PI * 2; return new Vector3(Math.max(b.minX + 0.6, Math.min(b.maxX - 0.6, x + Math.cos(r + i * 2) * (Math.abs(d) + 1))), 0, Math.max(b.minZ + 0.6, Math.min(b.maxZ - 0.6, z + Math.sin(r + i * 2) * d))); })]
+        : undefined;
+      const corpo = combat.addSkeleton(new Vector3(x, 0, z), { kind, respawns: false, andar, nomeado, rotina: passeio });
+      darVoz(corpo);
+      return corpo;
     });
     grupos.set(g.id, corpos);
   };
@@ -711,6 +826,24 @@ async function main(): Promise<void> {
     if (def.boss) {
       // Andar do Guardião: 1 contra 1 na arena (surge à frente do altar).
       currentBoss = combat.addBoss(new Vector3(anchor.x, 0, anchor.z + 4));
+      const primeira = currentBoss;
+      // Quem abriu as salas esquecidas chega mais forte: ela responde à altura.
+      const vidaDela = Math.round(primeira.health.max * (1 + 0.07 * Math.max(0, ficha.nivel - 7)));
+      primeira.health.setMax(vidaDela);
+      primeira.health.reset();
+      primeira.aoMudarFase = (f) => {
+        // A cada terço, ela chama quem ainda a serve: as que desceram antes, sem nome e sem luz.
+        playGuardianVoice("rugido");
+        gameHud.say("voz", f === 2 ? T.falaGuardiaoF2 : T.falaGuardiaoF3, 4200, ficha.sabeONome ? NOME_DA_PRIMEIRA : undefined);
+        combat.setTurnos(1);
+        const b = room.enemyBounds;
+        const quem = f === 2 ? (["rogue", "rogue"] as const) : (["espreitador", "minion", "minion"] as const);
+        quem.forEach((kind, k) => {
+          const e = combat.addSkeleton(new Vector3(k % 2 ? b.maxX - 2 : b.minX + 2, 0, anchor.z + (k > 1 ? -6 : 1)), { kind, respawns: false, andar: i });
+          darVoz(e);
+        });
+        playStir(quem.length);
+      };
       currentBoss.bindArena(room.arena); // a arena reage à gangorra de luz da Brasa
       platform.events.emit("crypt:floor", { index: i, kind: def.kind });
       console.log(`[descida] andar ${i + 1}/${DESCENT.length} (${def.kind}): GUARDIÃO`);
@@ -721,7 +854,7 @@ async function main(): Promise<void> {
         if (!combat.bossActive || currentBoss !== boss) return;
         if (!ficha.sabeONome) return gameHud.say("voz", T.falaGuardiao1, 5000);
         // Cinza sabe o nome: ela ouve, e já entra na luta abalada.
-        gameHud.say("voz", `“${NOME_DA_PRIMEIRA}”, tu dizes. Ela para. “...Alva. Faz tanto tempo.”`, 7000);
+        gameHud.say("voz", nar("“Alva”, tu dizes. Ela para. “...Alva. Faz tanto tempo.”"), 7000);
         boss.health.damage(boss.health.max * 0.2);
       }, 1400);
     } else {
@@ -834,7 +967,7 @@ async function main(): Promise<void> {
     const g = ficha.ganharXp(base);
     if (g.niveis === 0) return;
     gameHud.toast(F("subiuNivel", { n: ficha.nivel, k: teclaFicha() }), 4200);
-    hero.combat.healByMax(0.25);
+    hero.combat.healByMax(0.1);
     playStinger("fagulha");
   };
   const entregar = (id: string): void => {
@@ -909,7 +1042,7 @@ async function main(): Promise<void> {
   const lerCarta = (): Promise<void> =>
     withModal(async () => {
       ficha.marcas.add("carta:lida");
-      await abrirDialogo({ nome: "", fala: CARTA_DE_MARTA, modo: "carta", opcoes: [{ texto: "Guardar a carta.", escolher: () => null }] });
+      await abrirDialogo({ nome: "", fala: CARTA_DE_MARTA, modo: "carta", opcoes: [{ texto: nar("Guardar a carta."), escolher: () => null }] });
     });
   /** A última escolha, diante da Brasa. */
   const escolherFinal = (): Promise<void> =>
@@ -1251,13 +1384,14 @@ async function main(): Promise<void> {
   /** Leitura de inscrições/pergaminhos: perto + [R] mostra a lore (uma vez por texto). */
   const updateReadables = (): void => {
     nearReadable = null;
-    if (!currentRoom || descending || defeated || !gameActive) return;
+    if (!currentRoom || descending || defeated || !gameActive || combat.emLuta || combat.bossActive) return; // ninguém lê parede no meio da luta
     for (const rd of currentRoom.readables) {
       if (readShown.has(rd.text)) continue;
       if (Math.hypot(hero.position.x - rd.x, hero.position.z - rd.z) <= 2.3) { nearReadable = rd; break; }
     }
-    if (nearReadable && input.isHeld("interact")) {
-      gameHud.say("inscricao", nearReadable.text, 6500);
+    if (nearReadable && !gestoTexto && gestoSolto && input.isHeld("interact")) {
+      gestoSolto = false;
+      gameHud.say("inscricao", nar(nearReadable.text), 6500);
       readShown.add(nearReadable.text);
       if (marcarLido(`l:${lateral?.id ?? floorIndex}:${currentRoom.readables.indexOf(nearReadable)}`)) ganharXp(15);
       if (!lateral) markCodex(markRead(floorIndex + 1)); // inscrição lida: o decalque cai na Crônica
@@ -1266,6 +1400,7 @@ async function main(): Promise<void> {
   };
 
   /** Chamado no loop: desce quando a sala está limpa e a Acendedora alcança o braseiro. */
+  let descerSolto = false;
   const tryDescend = (): void => {
     if (descending || descentDone || defeated || !currentRoom) return;
     if (!passageOpen) return; // só desce depois de acender a Brasa
@@ -1274,12 +1409,26 @@ async function main(): Promise<void> {
     const hz = hero.position.z;
     const onHatch = Math.hypot(hx - ex.x, hz - ex.z) <= ex.radius;
     if (route.inAntessala) return; // a saída da antessala é a porta de pedra (`updateAntessala`)
+    if (!onHatch) alcapaoArmado = true;
+    else if (!alcapaoArmado) {
+      // A estilha fica logo acima do alçapão: sem isto, colhê-la já descia, antes de se ler o que ela diz.
+      promptEl.textContent = F("gestoDescer", { k: keyText("interact") });
+      if (!input.isHeld("interact")) descerSolto = true;
+      else if (descerSolto) { descerSolto = false; alcapaoArmado = true; }
+      else return;
+      if (!alcapaoArmado) return;
+    }
     if (onHatch) void advance(); // câmara: pisar no alçapão basta (escada em caracol para a antessala seguinte)
   };
 
   // Acender a Brasa: roda TODO frame (não no throttle do HUD) para canalização/virada suaves.
   // Fase 1: limpa a sala -> canaliza segurando [R] perto do altar (channelT). Fase 2: vira a
   // luz de fria a quente (lightT) e abre o alçapão (passageOpen).
+  // O estrado barra a heroína a quase 4 m do braseiro: encostar na frente dele também conta.
+  const juntoDoBraseiro = (b: { x: number; z: number }): boolean => {
+    const p = hero.position;
+    return Math.hypot(p.x - b.x, p.z - b.z) <= 3.4 || (!!currentRoom && Math.abs(p.x - b.x) <= 3.4 && p.z >= currentRoom.enemyBounds.maxZ - 0.75);
+  };
   const updateIgnite = (dtSec: number): void => {
     if (route.inAntessala) return; // na antessala a barra de canalização é do braseiro (`updateAntessala`)
     // Confronto do Guardião: canalizar a Brasa central (segurar [R] no altar) reacende a
@@ -1287,7 +1436,7 @@ async function main(): Promise<void> {
     // chefe só "limpa" quando ele cai, então isto roda antes do fluxo normal.
     if (currentBoss && combat.bossActive && !descending && !defeated && currentRoom) {
       const b = currentRoom.brazier;
-      const near = Math.hypot(hero.position.x - b.x, hero.position.z - b.z) <= 3.4;
+      const near = juntoDoBraseiro(b);
       if (near && input.isHeld("interact")) {
         bossChannelT = Math.min(1, bossChannelT + dtSec / BOSS_CHANNEL_SEC);
         if (bossChannelT >= 1) {
@@ -1306,7 +1455,7 @@ async function main(): Promise<void> {
     const vela = formacao?.vigilia === true;
     if (!roomCleared && !vela) return;
     const b = currentRoom.brazier;
-    const near = Math.hypot(hero.position.x - b.x, hero.position.z - b.z) <= 3.2;
+    const near = juntoDoBraseiro(b);
     const fundo = !!DESCENT[floorIndex]?.boss && !lateral;
     if (!fragmentTaken) {
       promptEl.textContent = near ? "" : fundo ? T.promptEscolha : lateral ? T.promptAchado : T.promptEstilha;
@@ -1330,7 +1479,7 @@ async function main(): Promise<void> {
           gameHud.toast(F("recebeu", { item: item(m.item)?.nome ?? "", k: teclaFicha() }), 4600);
           gameHud.say("inscricao", `${m.achado} ${m.pista}`, 11000);
           ganharXp(40);
-          if (!sabia && ficha.sabeONome) window.setTimeout(() => gameHud.say("eco", `Quatro letras. O clarear do dia. ${NOME_DA_PRIMEIRA}. Ela se chamava ${NOME_DA_PRIMEIRA}.`, 8000), 11400);
+          if (!sabia && ficha.sabeONome) window.setTimeout(() => gameHud.say("eco", nar("Quatro letras. O clarear do dia. Alva. Ela se chamava Alva."), 8000), 11400);
         }
       } else {
         fragments += 1;
@@ -1344,6 +1493,7 @@ async function main(): Promise<void> {
     }
     if (vela || !roomCleared) return; // a Vigília: o alçapão só cede quando os que velavam voltam a dormir
     passageOpen = true;
+    alcapaoArmado = false;
     currentRoom.setCleared(true); // abre o alçapão + acende o feixe da passagem
     promptEl.textContent = lateral ? T.promptSubir : T.objAlcapao;
     window.setTimeout(() => playDoor("alcapao"), 380); // o alçapão cede
@@ -1515,9 +1665,13 @@ async function main(): Promise<void> {
     tryPotions();
     if (!gameActive) return; // a ficha acabou de abrir
     updateFormacao(dt);
+    updateGestos(dt);
     updateAntessala(dt); // antes do herói ler o input: [E] perto do armário abre o armário, não dispara o golpe de fogo
     // O diretor avança hit stop + alvos e devolve o dt de combate (0 no freeze) do herói.
     const combatDt = combat.update(dt * devTimeScale);
+    objetos?.update(combatDt);
+    perigos?.update(combatDt);
+    for (const m of combat.mortos) if (m.tecnicaEmCurso) dicas.ensinar(m.tecnicaEmCurso.tipo);
     hero.update(combatDt, input, camera);
     drinkFx.update(dt, hero.position);
     if (hero.combat.buffActive !== potFx.furia) { potFx.furia = hero.combat.buffActive; updatePotionHud(); }
@@ -1946,7 +2100,7 @@ async function main(): Promise<void> {
     }
     if (gameActive) {
       // Trilha por estado: combate (inimigos vivos) -> quente (Brasa acesa) -> frio (explorando).
-      setMusicState(combat.enemiesAlive > 0 ? "combate" : (route.inAntessala ? route.braseiros[floorIndex]!.aceso : passageOpen) ? "quente" : "frio");
+      setMusicState(combat.emLuta && combat.enemiesAlive > 0 ? "combate" : (route.inAntessala ? route.braseiros[floorIndex]!.aceso : passageOpen) ? "quente" : "frio");
     }
     if (gameActive) {
       combatHud.update(hero.combat.healthFraction, hero.combat.staminaFraction, hero.combat.sparkCharges, hero.combat.sparkChargeMax, dt / 1000);
@@ -1959,6 +2113,16 @@ async function main(): Promise<void> {
     if (gameActive) {
       updateIgnite(dt / 1000); // recuperar estilha / abrir passagem
       tryDescend(); // o alçapão da câmara (a porta de pedra da antessala é de `updateAntessala`)
+    }
+    {
+      const cam = scene.activeCamera;
+      const k = engine.getHardwareScalingLevel();
+      falas.update(dt / 1000, (x, y, z) => {
+        if (!gameActive || descending || !cam) return null;
+        reticleWorld.set(x, y, z);
+        const v = Vector3.Project(reticleWorld, Matrix.IdentityReadOnly, scene.getTransformMatrix(), cam.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight()));
+        return v.z > 0 && v.z < 1 ? { x: v.x * k, y: v.y * k } : null;
+      });
     }
     if (exitMarkers.active) {
       const cam = scene.activeCamera;
@@ -1982,7 +2146,9 @@ async function main(): Promise<void> {
     }
     if (gameActive) {
       updateReadables(); // ler inscrições/pergaminhos ([R] perto)
-      if (nearReadable) { promptEl.textContent = T.promptLer; promptEl.style.opacity = "1"; }
+      if (gestoTexto) { promptEl.textContent = gestoTexto; promptEl.style.opacity = "1"; }
+      else if (nearReadable) { promptEl.textContent = T.promptLer; promptEl.style.opacity = "1"; }
+      if (nomeando.t > 0) { channelBar.style.opacity = "1"; channelFill.style.width = `${Math.round(nomeando.t * 100)}%`; }
       promptEl.classList.toggle("ob-pulse", !!nearReadable && onboarding.pending("read"));
     }
     if (acc > 250) {
@@ -2006,7 +2172,7 @@ async function main(): Promise<void> {
 
         // Confronto encenado: ao cair, o Guardião (a Primeira) sussurra a verdade (canon §0).
         if (DESCENT[floorIndex]?.boss && !lateral) {
-          gameHud.say("voz", ficha.sabeONome ? "Fala outra vez. O nome. Devagar." : T.falaGuardiao2, 6500);
+          gameHud.say("voz", ficha.sabeONome ? nar("Fala outra vez. O nome. Devagar.") : T.falaGuardiao2, 6500);
           ganharXp(120);
           markCodex(MARK_BOSS_DOWN); // o Guardião sussurrou a verdade: a Primeira entra na Crônica
         }

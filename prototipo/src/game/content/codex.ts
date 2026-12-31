@@ -1,3 +1,4 @@
+import { narrar } from "./narrativa";
 import type { IllustrationId } from "../ui/ds/illustrations";
 
 /**
@@ -95,7 +96,7 @@ export interface CodexFloor {
 
 // --- Conteúdo ---
 
-export const CODEX_FLOORS: CodexFloor[] = [
+export const CODEX_FLOORS: CodexFloor[] = narrar([
   {
     n: 0,
     name: "A boca do poço",
@@ -353,7 +354,7 @@ export const CODEX_FLOORS: CodexFloor[] = [
       },
     ],
   },
-];
+]);
 
 // --- Derivados ---
 
@@ -364,10 +365,10 @@ export const CODEX_ENTRIES: CodexEntry[] = CODEX_FLOORS.flatMap((f) => f.entries
 export const CODEX_DESCENT: CodexFloor[] = CODEX_FLOORS.filter((f) => f.n >= 1);
 
 /** Eco por andar (índice do DESCENT): a legenda ouvida ao entrar. Única fonte, usada por main.ts. */
-export const FLOOR_ECHOES: string[] = CODEX_DESCENT.map((f) => f.decal?.echo ?? "");
+export const FLOOR_ECHOES: string[] = narrar(CODEX_DESCENT.map((f) => f.decal?.echo ?? ""));
 
 /** Inscrição por andar (índice do DESCENT): o texto gravado na pedra. Única fonte, usada por main.ts. */
-export const FLOOR_INSCRIPTIONS: string[] = CODEX_DESCENT.map((f) => f.decal?.inscription ?? "");
+export const FLOOR_INSCRIPTIONS: string[] = narrar(CODEX_DESCENT.map((f) => f.decal?.inscription ?? ""));
 
 /** Quantas páginas (decalques + nichos) a Crônica tem no total. */
 export const CODEX_TOTAL: { decals: number; entries: number } = {

@@ -1,3 +1,4 @@
+import { narrar } from "../content/narrativa";
 import type { SkeletonKind } from "../actors/enemies/skeleton";
 
 /**
@@ -17,7 +18,7 @@ export interface Verbete {
 
 export const REVELA = 3;
 
-export const BESTIARIO: Record<SkeletonKind, Verbete> = {
+export const BESTIARIO: Record<SkeletonKind, Verbete> = narrar({
   minion: { nome: "Manso", quem: "Gente do povo",
     historia: "Lavradores, tecelões, avós. Foram os primeiros a acordar porque estavam mais perto da porta. Arrastam os pés como quem procura o chinelo no escuro.",
     dica: "Cai rápido. Só é perigoso em grupo: não deixes dois te cercarem." },
@@ -51,7 +52,7 @@ export const BESTIARIO: Record<SkeletonKind, Verbete> = {
   arqueiro: { nome: "Vigia", quem: "Olhos da muralha",
     historia: "Contavam as luzes das casas toda noite, do alto do muro. Quando a última apagou, continuaram contando.",
     dica: "Usa os pilares. De perto, quase não se defende." },
-};
+});
 
 /** Morto com nome: um por câmara. Mais forte, fala ao acordar e ao cair, e deixa a peça que foi dele. */
 export interface Nomeado {
@@ -70,7 +71,7 @@ export interface Nomeado {
   escala: number;
 }
 
-export const NOMEADOS: Nomeado[] = [
+export const NOMEADOS: Nomeado[] = narrar([
   { id: "duarte", andar: 0, kind: "minion", nome: "Duarte", titulo: "o da última ronda", vida: 2.2, dano: 1.1, escala: 1.08, item: "fio_da_ronda",
     acorda: "Quem vem lá? Já é a troca? Já é a troca?", cai: "Duarte. Isso. Então alguém veio me render." },
   { id: "rui", andar: 1, kind: "demonio", nome: "Rui", titulo: "mestre carvoeiro", vida: 1.6, dano: 1.1, escala: 1.08, item: "avental_de_carvao",
@@ -83,6 +84,6 @@ export const NOMEADOS: Nomeado[] = [
     acorda: "Mais uma. Põe nas costas. Cabe mais uma.", cai: "Berta. Posso pôr no chão, então? Posso?" },
   { id: "vesper", andar: 5, kind: "sentinela", nome: "Vésper", titulo: "a que voltou do meio", vida: 1.35, dano: 1.05, escala: 1.0, item: "lamina_de_vesper",
     acorda: "Volta. Eu voltei. Volta enquanto dá.", cai: "Vésper. Marta te mandou? Diz a ela que eu não fugi. Eu segurei a porta." },
-];
+]);
 
 export const nomeadoDoAndar = (andar: number): Nomeado | undefined => NOMEADOS.find((n) => n.andar === andar);

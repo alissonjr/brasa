@@ -351,6 +351,41 @@ export function playStairs(steps = 6): void {
   }
 }
 
+/** Objetos vivos do cenário (scenes/crypt/objetos.ts). */
+export function playObjeto(qual: "madeira" | "pedra" | "fogo" | "explode" | "sino" | "abre" | "acende"): void {
+  const v = begin();
+  if (!v) return;
+  const { a, out, t } = v;
+  switch (qual) {
+    case "madeira":
+      tone(a, out, t, { f: 190 * jit(0.1), f1: 80, dur: 0.16, gain: 0.15 });
+      for (let k = 0; k < 4; k++) noise(a, out, t + k * 0.045 + rr(0, 0.02), { dur: 0.05, gain: 0.07 - k * 0.012, filters: [{ type: "bandpass", f: 900 * jit(0.4), q: 1.6 }] });
+      break;
+    case "pedra":
+      noise(a, out, t, { dur: 0.5, gain: 0.08, kind: "brown", attack: 0.1, filters: [{ type: "lowpass", f: 240, f1: 420 }] });
+      tone(a, out, t + 0.05, { f: 74, f1: 34, dur: 0.5, gain: 0.2 });
+      noise(a, out, t + 0.1, { dur: 0.7, gain: 0.03, kind: "pink", filters: [{ type: "highpass", f: 1900 }] });
+      break;
+    case "explode":
+      tone(a, out, t, { f: 92, f1: 28, dur: 0.9, gain: 0.32, attack: 0.004 });
+      noise(a, out, t, { dur: 0.9, gain: 0.22, kind: "brown", filters: [{ type: "lowpass", f: 1600, f1: 160 }] });
+      noise(a, out, t + 0.12, { dur: 1.1, gain: 0.05, kind: "pink", attack: 0.1, filters: [{ type: "bandpass", f: 900, f1: 2200, q: 0.8 }] });
+      break;
+    case "sino":
+      for (const [m, g, d] of [[1, 0.1, 2.6], [2.02, 0.05, 1.8], [2.74, 0.04, 1.3], [4.1, 0.022, 0.8]] as const) tone(a, out, t, { f: 292 * m, dur: d, gain: g, attack: 0.002 });
+      noise(a, out, t, { dur: 0.03, gain: 0.05, filters: [{ type: "highpass", f: 3000 }] });
+      break;
+    case "abre":
+      noise(a, out, t, { dur: 0.3, gain: 0.05, kind: "pink", attack: 0.08, filters: [{ type: "bandpass", f: 420, f1: 760, q: 8 }] });
+      tone(a, out, t + 0.26, { f: 180, f1: 100, dur: 0.1, gain: 0.08 });
+      break;
+    default: // fogo pegando: sopro e estalos
+      tone(a, out, t, { f: qual === "fogo" ? 80 : 130, f1: 44, dur: 0.35, gain: 0.12, attack: 0.01 });
+      noise(a, out, t, { dur: 0.6, gain: 0.07, kind: "pink", attack: 0.09, filters: [{ type: "bandpass", f: 420, f1: 1700, q: 0.7 }] });
+      for (let k = 0; k < 8; k++) noise(a, out, t + 0.05 + rand() * 0.7, { dur: rr(0.008, 0.025), gain: rr(0.012, 0.035), filters: [{ type: "highpass", f: rr(2200, 3600) }] });
+  }
+}
+
 // --- mortes e Guardião ------------------------------------------------------------------
 /** Morte de inimigo esqueleto: ossos que desmontam em chocalho que desacelera. */
 export function playEnemyDeath(): void {

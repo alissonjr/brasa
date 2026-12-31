@@ -1,3 +1,4 @@
+import { narrar } from "../content/narrativa";
 import type { Grupo } from "../content/descida";
 import type { MissaoId } from "./missoes";
 
@@ -19,7 +20,7 @@ export interface Desvio {
   formacao: Grupo[];
 }
 
-export const DESVIOS: Desvio[] = [
+export const DESVIOS: Desvio[] = narrar([
   {
     id: "arquivo", andar: 1, nome: "O Arquivo", eco: "Copistas curvados sobre folhas em branco. Ainda escrevem.",
     kind: "salao", planta: { halfX: 12, halfZ: 12, pilares: "nenhum" },
@@ -35,7 +36,7 @@ export const DESVIOS: Desvio[] = [
     tema: { base: 0, pedra: "#c9ab88", neblina: "#2a1d14", ambiente: "#b0977c", intensidade: 0.32, poca: "#ff9a40", particulas: "cinza" },
     formacao: [
       { id: "g1", quando: { tipo: "entrar" }, mortos: ["minion", "minion", "minion"] },
-      { id: "g2", quando: { tipo: "apos", grupo: "g1", atrasoSec: 1.2 }, mortos: ["demonio", "rogue"], de: "leste", onda: 2 },
+      { id: "g2", quando: { tipo: "apos", grupo: "g1", atrasoSec: 1.2 }, mortos: ["demonio", "rogue", "minion", "minion"], de: "leste", onda: 2 },
     ],
   },
   {
@@ -44,7 +45,7 @@ export const DESVIOS: Desvio[] = [
     tema: { base: 4, pedra: "#cfcac0", neblina: "#23262e", ambiente: "#9aa3b4", intensidade: 0.32, poca: "#ffc98a", particulas: "cal" },
     formacao: [
       { id: "g1", quando: { tipo: "entrar" }, mortos: ["antigo", "minion"] },
-      { id: "g2", quando: { tipo: "apos", grupo: "g1", atrasoSec: 1.5 }, mortos: ["antigo", "warrior"], de: "norte", deitado: true, onda: 2 },
+      { id: "g2", quando: { tipo: "apos", grupo: "g1", atrasoSec: 1.5 }, mortos: ["antigo", "warrior", "minion", "minion"], de: "norte", deitado: true, onda: 2 },
     ],
   },
   {
@@ -54,7 +55,7 @@ export const DESVIOS: Desvio[] = [
     // Ninguém ataca até a manta ser tocada: as amas acordam para proteger as camas.
     formacao: [
       { id: "g1", quando: { tipo: "estilha" }, mortos: ["conjurador", "espreitador"], de: "norte" },
-      { id: "g2", quando: { tipo: "estilha" }, mortos: ["heavy"], de: "sul" },
+      { id: "g2", quando: { tipo: "estilha" }, mortos: ["heavy", "rogue"], de: "sul" },
     ],
   },
   {
@@ -63,9 +64,9 @@ export const DESVIOS: Desvio[] = [
     tema: { base: 5, pedra: "#c08e6e", neblina: "#2a1810", ambiente: "#b08a6a", intensidade: 0.3, poca: "#ffb050", particulas: "brasas" },
     formacao: [
       { id: "g1", quando: { tipo: "entrar" }, mortos: ["heavy", "arqueiro"] },
-      { id: "g2", quando: { tipo: "apos", grupo: "g1", atrasoSec: 1.5 }, mortos: ["antigo", "espreitador"], de: "norte", onda: 2 },
+      { id: "g2", quando: { tipo: "apos", grupo: "g1", atrasoSec: 1.5 }, mortos: ["antigo", "espreitador", "warrior"], de: "norte", onda: 2 },
     ],
   },
-];
+]);
 
 export const desvio = (id: MissaoId): Desvio => DESVIOS.find((d) => d.id === id)!;

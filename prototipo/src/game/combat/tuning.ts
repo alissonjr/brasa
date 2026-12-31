@@ -145,9 +145,9 @@ export const BURN = {
 
 export const ABSORB = {
   // Essência: orbe de cura que dropa do morto e se pega andando por cima.
-  essencia: { dropChanceBase: 0.5, healFrac: 0.06, lifeSec: 8, pickupRadius: 1.4 },
+  essencia: { dropChanceBase: 0.3, healFrac: 0.05, lifeSec: 8, pickupRadius: 1.4 },
   // Dádiva "Sede da Brasa": cada golpe cura esta fração do dano causado (por compra).
-  sedeDaBrasa: { lifestealFrac: 0.12 },
+  sedeDaBrasa: { lifestealFrac: 0.06 },
 } as const;
 
 /** Multiplicador de dano RECEBIDO pela Acendedora por dificuldade (criação -> §7). */

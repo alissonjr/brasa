@@ -7,6 +7,7 @@
  */
 export { Acendedora } from "./actors/acendedora";
 export { Skeleton } from "./actors/enemies/skeleton";
+export { TURNOS } from "./actors/enemies/tecnicas";
 export type { SkeletonKind } from "./actors/enemies/skeleton";
 export { HeroModel } from "./actors/heroModel";
 export { buildCryptGraybox } from "./scenes/crypt/cryptGraybox";
@@ -80,6 +81,15 @@ export { abrirDialogo } from "./ui/dialogo";
 export type { DialogoNo, DialogoOpcao } from "./ui/dialogo";
 export { abrirFicha } from "./ui/fichaUi";
 export type { AbaFicha } from "./ui/fichaUi";
+export { ObjetosVivos } from "./scenes/crypt/objetos";
+export { nar } from "./content/narrativa";
+export { Dicas } from "./ui/dicas";
+export { Perigos } from "./scenes/crypt/perigos";
+export type { Gesto } from "./scenes/crypt/objetos";
+export { OBJETOS } from "./content/objetos";
+export type { SalaId } from "./content/objetos";
+export { Falas } from "./ui/falas";
+export { playObjeto } from "./audio/sfx";
 export { CorpoLembrado } from "./actors/npc/lembrado";
 export { openArmario } from "./ui/armarioUi";
 export { MuralPlate } from "./ui/muralPlate";

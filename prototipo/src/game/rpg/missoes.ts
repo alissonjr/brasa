@@ -1,3 +1,4 @@
+import { narrar } from "../content/narrativa";
 /**
  * CAMADA JOGO (Brasa). RPG: MISSÕES. Cada Lembrado (os mortos que guardaram o nome, ver `gente.ts`)
  * pede uma coisa que ficou numa sala esquecida ao lado da descida. Trazê-la dá uma peça, uma pista do
@@ -25,7 +26,7 @@ export interface Missao {
 export const PISTAS_PARA_O_NOME = 3;
 export const NOME_DA_PRIMEIRA = "Alva";
 
-export const MISSOES: Missao[] = [
+export const MISSOES: Missao[] = narrar([
   {
     id: "arquivo", andar: 1, quem: "odete", titulo: "A página que falta",
     pedido: "Odete, a escrivã, arrancou uma página do livro das portadoras e a escondeu no Arquivo. Quer que alguém a leia antes que a tinta suma.",
@@ -71,7 +72,7 @@ export const MISSOES: Missao[] = [
     descansou: "Vasco soprou a lanterna dele, a de número quarenta e um, que tinha feito para ti.",
     ficou: "Vasco ficou. Está fazendo lanternas pequenas, uma por pessoa.",
   },
-];
+]);
 
 const POR_ID = new Map(MISSOES.map((m) => [m.id, m]));
 export const missao = (id: MissaoId): Missao => POR_ID.get(id)!;

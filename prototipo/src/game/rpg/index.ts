@@ -9,3 +9,4 @@ export * from "./gente";
 export * from "./finais";
 export * from "./formacao";
 export * from "./desvios";
+export * from "./vozes";

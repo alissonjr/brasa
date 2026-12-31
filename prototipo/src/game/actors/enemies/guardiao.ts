@@ -1,3 +1,4 @@
+import { GroundTelegraph } from "../../combat/groundTelegraph";
 import { Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "@babylonjs/core";
 import type { AbstractMesh, AnimationGroup, AssetContainer, Material, Mesh, Scene } from "@babylonjs/core";
 import { AttackState, StateMachine, Health, getActorLight, loadContainer, outlineHierarchy, type AttackTiming, type Hurtbox } from "@engine";
@@ -40,7 +41,7 @@ import { buildSword } from "../weapons";
  * biblioteca (anim.glb) retargetados por osso; lâmina carbonizada na mão direita.
  */
 type Mode = "approach" | "attacking" | "cooldown" | "exposto" | "dead";
-type AttackKind = "overhead" | "sweep" | "pull" | "aoe" | "combo";
+type AttackKind = "salto" | "overhead" | "sweep" | "pull" | "aoe" | "combo";
 
 interface BossAttack {
   kind: AttackKind;
@@ -55,7 +56,7 @@ interface BossAttack {
 
 const MODEL = "/models/personagens/guardia.glb";
 const HEIGHT = 2.65; // a Primeira Acendedora: a mais alta do poço (o maior dos mortos comuns tem 2,35)
-const MAX_HP = 340; // spec §2: vida medida em SEGUNDOS (~75-110 s), não esponja
+const MAX_HP = 950; // spec §2: vida medida em SEGUNDOS (~75-110 s), não esponja
 const MOVE_BASE = 1.6; // lento, pesado, solene (não corre); o escuro o acelera
 const FACE_OFFSET = 0; // corpo Quaternius (loader já converte a mão-dupla): olha para +Z
 const OUTLINE_WORLD = 0.04; // contorno de tinta grosso (é o chefe; silhueta domina a leitura)
@@ -63,6 +64,11 @@ const EMBER = new Color3(1.0, 0.48, 0.14); // brasa nas fendas (luz forte)
 type EmissiveMat = Material & { emissiveColor: Color3 };
 
 // Limiares da LUZ da Brasa (3 estágios, §4): quase morta / bruxulejando / forte.
+const RUGIDO_SEC = 1.5; // troca de fase: para, chama as suas e não se fere
+const SALTO: BossAttack = {
+  kind: "salto", timing: { startup: 1.0, active: 0.16, recovery: 0.95 },
+  damage: 24, range: 2.7, arcCos: -1, knockback: 5, // cai onde a heroína estava: fugir para longe não basta
+};
 const LIGHT_FORTE = 0.8; // >= forte: OFUSCA o Guardião (cambaleio de luz, §5.5)
 const LIGHT_STEP = 0.34; // um estágio (reacender sobe; sopro de escuro desce)
 const LIGHT_DECAY = 0.018; // /s: a Brasa esfria sozinha (manter acesa é trabalho contínuo, §4.2)
@@ -126,6 +132,7 @@ export class Guardiao implements CombatTarget {
   private comboHitsLeft = 0; // acertos restantes do combo (cada ciclo ativo dá 1)
   private comboNextHitT = 0; // contagem regressiva para o próximo corte do combo (dentro do ativo)
   private struck = false;
+  private saltoT = 5; // espera até poder saltar de longe
   private aoeRing: Mesh | null = null;
   private loaded = false;
   private disposed = false;
@@ -137,6 +144,13 @@ export class Guardiao implements CombatTarget {
   // Hazards (fase 3): ligados via arena. frostTimer espaça as zonas de gelo; mareOn rastreia
   // a maré de breu para alternar (não empilhar com combo pesado, §5.6).
   private arena: ArenaControls | null = null;
+  private telegrafo: GroundTelegraph | null = null;
+  private rugido = 0;
+  private ultimo: AttackKind | "" = "";
+  private readonly saltoDe = new Vector3();
+  private readonly saltoPara = new Vector3();
+  /** Entrou na fase 2 ou 3 (fala, ajuda que chega). */
+  aoMudarFase: ((fase: number) => void) | null = null;
   private frostTimer = 0;
   private mareOn = false;
 
@@ -216,11 +230,14 @@ export class Guardiao implements CombatTarget {
     // Borda de subida para "forte": OFUSCA -> cambaleio de luz (§5.5). Reacender abaixo do
     // limiar não cambaleia sozinho, mas o ember sempre dá um tranco curto (leitura do acerto).
     if (this.brasaLight >= LIGHT_FORTE && before < LIGHT_FORTE) this.enterStagger(0.9);
-    else this.enterStagger(Math.max(this.staggerTimer, 0.6));
+    else this.enterStagger(Math.max(this.staggerTimer, 0.35));
   }
 
   /** Entra no modo exposto: parado, flash frio, interrompe o golpe; o tempo conta no update. */
   private enterStagger(seconds: number): void {
+    if (this.rugido > 0) return;
+    this.telegrafo?.hide();
+    if (this.rootNode) this.rootNode.position.y = this.base.y;
     this.staggerTimer = seconds;
     this.attack.cancel();
     this.cur = null;
@@ -358,14 +375,16 @@ export class Guardiao implements CombatTarget {
   }
 
   takeHit(damage: number, dir: Vector3, knockback: number): { guarded: boolean } {
-    if (!this.health.alive || !this.rootNode) return { guarded: false };
-    const dmg = this.staggered ? damage * 2 : damage; // cambaleio de luz: vulnerável (dano dobrado)
+    if (!this.health.alive || !this.rootNode || this.rugido > 0) return { guarded: false };
+    const dmg = this.staggered ? damage * 1.6 : damage; // cambaleio de luz: vulnerável (dano dobrado)
     const { died } = this.health.damage(dmg);
     // leve recuo (chefe é pesado: knockback reduzido)
     this.rootNode.position.x += dir.x * knockback * 0.05;
     this.rootNode.position.z += dir.z * knockback * 0.05;
     if (died) {
       this.sm.to("dead");
+      this.telegrafo?.hide();
+      this.rootNode.position.y = this.base.y;
       this.setAnim(this.anims.death, false);
       if (this.aoeRing) this.aoeRing.setEnabled(false);
       this.arena?.setMareDeBreu(false);
@@ -379,7 +398,23 @@ export class Guardiao implements CombatTarget {
     // Fase por faixa de vida (100-66 / 66-33 / 33-0). Vida NÃO sobe entre fases (§5.4).
     const f = this.health.fraction;
     const newPhase = f > 0.66 ? 1 : f > 0.33 ? 2 : 3;
-    if (newPhase !== this.phase) this.phase = newPhase;
+    if (newPhase > this.phase) {
+      this.phase = newPhase;
+      this.rugido = RUGIDO_SEC;
+      this.attack.cancel();
+      this.telegrafo?.hide();
+      this.aoeRing?.setEnabled(false);
+      this.staggerTimer = 0;
+      this.brasaLight = Math.max(0.15, this.brasaLight - LIGHT_STEP);
+      this.sm.to("cooldown");
+      this.setAnim(this.anims.aoe ?? this.anims.idle, false);
+      this.aoMudarFase?.(newPhase);
+    }
+    if (this.rugido > 0) {
+      this.rugido -= combatDt;
+      this.applyPhaseTint(Math.max(0, this.rugido / RUGIDO_SEC));
+      return false;
+    }
 
     // Decaimento da Brasa: esfria sozinha (mais rápido no quente/fase tardia). Manter acesa é
     // trabalho contínuo (§4.2). No cambaleio o decaimento pausa (a luz "segura" o ofuscamento).
@@ -426,6 +461,17 @@ export class Guardiao implements CombatTarget {
       const wasBusy = this.attack.isBusy;
       const inStartup = this.attack.current === "startup";
       this.applyPhaseTint(inStartup ? this.attack.phaseProgress : 0);
+      if (this.cur.kind !== "aoe") {
+        this.telegrafo ??= new GroundTelegraph(this.scene, this.cur.range);
+        const p = this.cur.kind === "salto" ? this.saltoPara : root.position;
+        this.telegrafo.update(this.attack.current, this.attack.phaseProgress, p.x, p.y, p.z, this.attackDir.x, this.attackDir.z, !!this.cur.guardBreak, this.cur.arcCos < 0 ? "circulo" : "leque", this.cur.range);
+      }
+      if (this.cur.kind === "salto" && inStartup) {
+        // Agacha, salta no meio da antecipação e cai na marca.
+        const k = Math.min(1, Math.max(0, (this.attack.phaseProgress - 0.45) / 0.55));
+        Vector3.LerpToRef(this.saltoDe, this.saltoPara, k, root.position);
+        root.position.y = this.base.y + Math.sin(k * Math.PI) * 2.6;
+      } else if (this.cur.kind === "salto") root.position.set(this.saltoPara.x, this.base.y, this.saltoPara.z);
       // Anel do AoE cresce na antecipação.
       if (this.cur.kind === "aoe" && this.aoeRing) {
         this.aoeRing.setEnabled(true);
@@ -450,7 +496,7 @@ export class Guardiao implements CombatTarget {
       }
       if (this.attack.isActive && !this.hitHeroThisSwing) {
         let hit = false;
-        if (this.cur.kind === "aoe") hit = dist <= this.cur.range;
+        if (this.cur.kind === "aoe" || this.cur.kind === "salto") hit = Math.hypot(heroPos.x - root.position.x, heroPos.z - root.position.z) <= this.cur.range;
         else hit = dist <= this.cur.range && (dx / dist) * this.attackDir.x + (dz / dist) * this.attackDir.z > this.cur.arcCos;
         if (hit) {
           this.struck = true;
@@ -477,6 +523,14 @@ export class Guardiao implements CombatTarget {
       // approach: encara e fecha distância; ao chegar perto, escolhe um golpe da fase.
       root.rotation.y = Math.atan2(dx, dz) + FACE_OFFSET;
       const reach = 3.2;
+      this.saltoT -= combatDt;
+      if (dist > 5.5 && dist < 13 && this.saltoT <= 0) {
+        this.saltoT = this.phase >= 2 ? 5 : 8;
+        this.saltoDe.copyFrom(root.position);
+        this.saltoPara.set(heroPos.x - (dx / dist) * 0.6, this.base.y, heroPos.z - (dz / dist) * 0.6);
+        this.startAttack(dx / dist, dz / dist, SALTO);
+        return false;
+      }
       if (dist > reach) {
         // Velocidade: lento na luz (recua/expõe), mais rápido no escuro (perigoso, §4.1).
         const darkBoost = 1 + 0.55 * (1 - this.brasaLight);
@@ -512,10 +566,11 @@ export class Guardiao implements CombatTarget {
     }
   }
 
-  private startAttack(dirX: number, dirZ: number): void {
-    const opts = attacksFor(this.phase);
-    // Sorteio simples por fase (varia o golpe sem depender de Math.random determinístico).
-    const pick = opts[Math.floor((performance.now() / 137) % opts.length)] ?? opts[0]!;
+  private startAttack(dirX: number, dirZ: number, forcado?: BossAttack): void {
+    const todos = attacksFor(this.phase);
+    const opts = todos.filter((o) => o.kind !== this.ultimo); // nunca o mesmo golpe duas vezes seguidas
+    const pick = forcado ?? opts[Math.floor(Math.random() * opts.length)] ?? todos[0]!;
+    this.ultimo = pick.kind;
     this.cur = pick;
     this.attackDir.set(dirX, 0, dirZ);
     this.hitHeroThisSwing = false;
@@ -532,7 +587,7 @@ export class Guardiao implements CombatTarget {
     this.attack.start(timing);
     this.sm.to("attacking");
     // Clipe do golpe (um por kind) no ritmo do tell: dura o que o tuning manda.
-    const clip = this.anims[pick.kind] ?? this.anims.idle;
+    const clip = this.anims[pick.kind === "salto" ? "overhead" : pick.kind] ?? this.anims.idle;
     if (clip) clip.speedRatio = clampN(((clip.to - clip.from) / 60) / (timing.startup + timing.active + timing.recovery), 0.5, 3);
     this.setAnim(clip, false);
     // Assinatura sonora por golpe (audível no breu, §6/§7): sopro = inquebrável (grave de
@@ -542,6 +597,7 @@ export class Guardiao implements CombatTarget {
 
   dispose(): void {
     this.disposed = true;
+    this.telegrafo?.dispose();
     this.arena?.setMareDeBreu(false);
     this.arena = null;
     for (const g of this.animGroups) g.dispose();

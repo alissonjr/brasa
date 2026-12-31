@@ -1,3 +1,4 @@
+import { TECNICAS, type Tecnica } from "./tecnicas";
 import { Color3, TransformNode, Vector3 } from "@babylonjs/core";
 import type { AbstractMesh, AnimationGroup, AssetContainer, Material, Scene, Skeleton as Skeleton_ } from "@babylonjs/core";
 import { AttackState, StateMachine, Ticker, Health, getActorLight, loadContainer, outlineHierarchy, getContactShadows, type ContactShadowHandle, type Hurtbox } from "@engine";
@@ -29,12 +30,20 @@ export type SkeletonKind =
 /** Morto com nome (rpg/bestiario.ts, NOMEADOS): o mesmo tipo, com mais vida, dano e tamanho. */
 export interface NomeadoOpts { id: string; nome: string; titulo: string; vida: number; dano: number; escala: number }
 
+/** Caixa de chão que um morto contorna (móvel, lápide, laje). */
+export interface Obstaculo { minX: number; maxX: number; minZ: number; maxZ: number }
+
+/** O que o morto fazia em vida e repete enquanto não nota a Acendedora. */
+interface Rotina { pontos: Vector3[]; i: number; espera: number; fala: number }
+
 export interface SkeletonOpts {
   kind?: SkeletonKind;
   respawns?: boolean;
   /** Andar 0..6: os mortos do fundo dormiram mais perto da Brasa e aguentam mais. */
   andar?: number;
   nomeado?: NomeadoOpts;
+  /** Nasce distraído, repetindo o trabalho de vida entre estes pontos, até notar a Acendedora. */
+  rotina?: Vector3[];
 }
 
 /** Como o inimigo se comporta na FSM (ver cabecalho). default: melee. */
@@ -46,6 +55,8 @@ export interface ShotSpec {
   dx: number; dz: number; // direcao horizontal normalizada
   speed: number;
   damage: number;
+  /** Carvão aceso lançado: cai aqui e o chão arde. */
+  cai?: { x: number; z: number; r: number };
 }
 
 /**
@@ -99,15 +110,15 @@ const clampN = (v: number, lo: number, hi: number): number => (v < lo ? lo : v >
 
 const STATS: Record<SkeletonKind, SkelStats> = {
   minion: {
-    model: MORTOS + "morto_aldeao.glb", humanoid: { attack: "Zombie_Scratch" }, height: 1.7, hp: 30, moveSpeed: 3.2, attackRange: 2.0, approachUntil: 1.8, cooldownSec: 0.35,
+    model: MORTOS + "morto_aldeao.glb", humanoid: { attack: "Zombie_Scratch" }, height: 1.7, hp: 34, moveSpeed: 3.2, attackRange: 2.0, approachUntil: 1.8, cooldownSec: 0.35,
     overhead: { startup: 0.35, active: 0.1, recovery: 0.45, damage: 8, knockback: 0, hitStopFrames: 4 }, damage: 8, guards: false, reward: 3, poise: 12,
   },
   warrior: {
-    model: MORTOS + "morto_guerreiro.glb", humanoid: { attack: "Sword_Regular_A", oficio: "guarda" }, height: 1.85, hp: 60, moveSpeed: 2.4, attackRange: 2.2, approachUntil: 2.0, cooldownSec: 0.5,
+    model: MORTOS + "morto_guerreiro.glb", humanoid: { attack: "Sword_Regular_A", oficio: "guarda" }, height: 1.85, hp: 72, moveSpeed: 2.4, attackRange: 2.2, approachUntil: 2.0, cooldownSec: 0.5,
     overhead: { startup: 0.6, active: 0.12, recovery: 0.75, damage: 16, knockback: 0, hitStopFrames: 6 }, damage: 16, guards: false, reward: 4, poise: 25,
   },
   rogue: {
-    model: MORTOS + "morto_ladino.glb", humanoid: { attack: "Punch_Jab", oficio: "batedor" }, height: 1.78, hp: 42, moveSpeed: 3.7, attackRange: 2.0, approachUntil: 1.8, cooldownSec: 0.3,
+    model: MORTOS + "morto_ladino.glb", humanoid: { attack: "Punch_Jab", oficio: "batedor" }, height: 1.78, hp: 48, moveSpeed: 3.7, attackRange: 2.0, approachUntil: 1.8, cooldownSec: 0.3,
     overhead: { startup: 0.32, active: 0.08, recovery: 0.42, damage: 11, knockback: 1, hitStopFrames: 5 }, damage: 11, guards: false, reward: 4, tellProfile: "swift", poise: 14,
   },
   // Pesado: guarda de aco com elmo e ESCUDO (silhueta de quem bloqueia). Tinta de aco frio, nunca pele.
@@ -166,10 +177,22 @@ const STATS: Record<SkeletonKind, SkelStats> = {
   },
 };
 
+// --- Percepção e reações ---
+const VE_FRENTE = 7.5; // m: nota a heroína dentro do cone da frente
+const VE_PERTO = 3.2; // m: nota de qualquer lado (passos, calor)
+const SURPRESA = 1.6; // golpe em quem não notou
+const JOELHO_SEC = 6; // quanto tempo fica de joelhos antes de se erguer de novo
+const PRONTO_JOELHO = 0.24; // fração de vida em que cai de joelhos (uma vez)
+const RAIO_CORPO = 0.35;
+/** Quem trabalha parado repete um gesto; o resto anda de um ponto a outro. */
+const GESTO: Partial<Record<SkeletonKind, "oficio">> = { demonio: "oficio", conjurador: "oficio" };
+const CLIPE_OFICIO: Partial<Record<SkeletonKind, string>> = { demonio: "Melee_Hook", conjurador: "Spell_Simple_Idle_Loop" };
+
 const FLASH_SEC = 0.07;
 const RESPAWN_SEC = 2.2;
 const FLASH = Color3.FromHexString("#ffd2a0");
 const STAGGER_SEC = 0.6; // tempo parado/exposto ao ter a postura (poise) quebrada
+const FIRME_SEC = 2.2; // depois de cambalear, a postura aguenta: ninguém fica preso apanhando até o fim
 const STAGGER_DMG_MUL = 1.3; // cambaleado leva +30% de dano (recompensa da quebra)
 const UNBLOCKABLE_CHANCE = 0.4; // chance de a investida de um tipo pesado ser inquebravel
 // Coleira: distância máx. do ponto de spawn. Sem corpo físico, os que RECUAM (ranged/
@@ -227,6 +250,7 @@ export class Skeleton implements CombatTarget {
   private staggerTimer = 0; // > 0: parado e exposto (cambaleio)
   private attackUnblockable_ = false; // o golpe em curso ignora bloqueio (telegrafado em vermelho)
   private shot: ShotSpec | null = null;
+  private readonly tiros: ShotSpec[] = []; // tiros de uma técnica, um por quadro
   private flash = 0;
   private squash = 0;
   private respawn = 0;
@@ -236,6 +260,32 @@ export class Skeleton implements CombatTarget {
   private loaded = false;
   private readonly respawns: boolean;
   private bounds: EnemyBounds | null = null; // terreno andavel (mantem o inimigo alcancavel)
+
+  // --- Vida antes da luta, medo do fogo, calma da luz, e o joelho ---
+  private rotina: Rotina | null = null;
+  private medo = 0; // > 0: foge do fogo
+  private readonly fuga = new Vector3(0, 0, 1);
+  private susto = 0; // > 0: acabou de notar, hesita um instante
+  private luz = 0; // 0..1: perto de um candeeiro aceso (o diretor atualiza)
+  private joelho = 0; // > 0: de joelhos, dá para lhe devolver o nome
+  private jaAjoelhou = false;
+  private descansou = false;
+  private ultX = 0;
+  private ultZ = 0;
+  private fimX = 0;
+  private fimZ = 0;
+  private preso = 0;
+  private solto = 0;
+  private tec: Tecnica | null = null; // técnica em curso (null = golpe comum)
+  private tecT = 1.5 + Math.random() * 2; // espera até a próxima técnica
+  private vez = true; // o diretor dá a vez de atacar; sem ela, ronda
+  private readonly giro = Math.random() < 0.5 ? 1 : -1;
+  private firme = 0; // > 0: acabou de cambalear, não cambaleia de novo
+  private recuo = 0; // > 0: salto para trás
+  private rezou = false;
+  private obstaculos: readonly Obstaculo[] = [];
+  /** Avisos para a camada de fora (falas): notou, medo, joelho, levanta, rotina. */
+  aoSentir: ((q: "nota" | "fogo" | "joelho" | "levanta" | "rotina") => void) | null = null;
 
   private readonly kind_: SkeletonKind;
   readonly nomeado: NomeadoOpts | null;
@@ -255,14 +305,125 @@ export class Skeleton implements CombatTarget {
     this.stats = {
       ...base,
       height: base.height * (n?.escala ?? 1),
-      hp: Math.round(base.hp * (1 + 0.09 * andar) * (n?.vida ?? 1)),
-      damage: Math.round(base.damage * (1 + 0.05 * andar) * (n?.dano ?? 1)),
+      hp: Math.round(base.hp * (1 + 0.2 * andar) * (n?.vida ?? 1)),
+      damage: Math.round(base.damage * (1 + 0.09 * andar) * (n?.dano ?? 1)),
       poise: base.poise * (n ? 1.4 : 1),
     };
     this.health = new Health(this.stats.hp);
     this.poise = this.stats.poise;
     this.respawns = opts?.respawns ?? true;
+    if (opts?.rotina?.length) this.rotina = { pontos: opts.rotina, i: 0, espera: 0.4, fala: 2 + (spawn.x * 7 + spawn.z * 3 + 90) % 4 };
     void this.load(spawn);
+  }
+
+  get atacando(): boolean {
+    return this.sm.is("attacking") && this.health.alive;
+  }
+  get corpoACorpo(): boolean {
+    return (this.stats.behavior ?? "melee") !== "ranged";
+  }
+  setVez(v: boolean): void {
+    this.vez = v;
+  }
+  /** A reza terminou neste quadro (consumido pelo diretor). */
+  tomarReza(): boolean {
+    const r = this.rezou;
+    this.rezou = false;
+    return r;
+  }
+  animar(frac: number): void {
+    if (!this.health.alive || this.joelho > 0) return;
+    this.health.heal(this.health.max * frac);
+    this.hpBar?.set(this.health.fraction);
+  }
+  /** Afasta de um companheiro para não ficarem um dentro do outro. */
+  empurrar(x: number, z: number): void {
+    if (!this.rootNode || this.atacando) return;
+    this.rootNode.position.x += x;
+    this.rootNode.position.z += z;
+  }
+  /** A heroína armou o golpe: os ligeiros saltam para trás. */
+  verGolpe(): void {
+    if (this.kind_ !== "rogue" && this.kind_ !== "espreitador") return;
+    if (this.recuo !== 0 || this.staggered || this.atacando || this.rotina || this.joelho > 0 || !this.sm.is("approach")) return;
+    this.recuo = Math.random() < 0.4 ? 0.22 : -1.2; // negativo: desta vez não viu, e só volta a tentar depois
+  }
+
+  /** Ainda não notou a Acendedora. */
+  get distraido(): boolean {
+    return this.rotina !== null && this.health.alive;
+  }
+  get ajoelhado(): boolean {
+    return this.joelho > 0 && this.health.alive;
+  }
+  /** Descansou porque lhe devolveram o nome (não foi morto). */
+  get emPaz(): boolean {
+    return this.descansou;
+  }
+  /** Está a ouvir o próprio nome: não se ergue enquanto a Acendedora fala. */
+  ouvir(): void {
+    if (this.joelho > 0) this.joelho = Math.max(this.joelho, 0.8);
+  }
+  /** Quanto a luz de um candeeiro o acalma (0..1). */
+  setLuz(v: number): void {
+    this.luz = v;
+  }
+  setObstaculos(o: readonly Obstaculo[]): void {
+    this.obstaculos = o;
+  }
+  /** Percebe a heroína (visão, golpe, ruído, um vizinho que gritou). */
+  alertar(susto = 0.45): void {
+    if (!this.rotina) return;
+    this.rotina = null;
+    this.susto = susto;
+    if (this.loaded && this.health.alive) this.setAnim(this.anims.idle, true);
+    this.aoSentir?.("nota");
+  }
+  /** Um som distante: quem está distraído vai ver o que é. */
+  atrair(p: Vector3): void {
+    if (!this.rotina) return;
+    this.rotina = { ...this.rotina, pontos: [p.clone(), ...this.rotina.pontos], i: 0, espera: 0 };
+  }
+  /** Fogo por perto: foge por um instante. Quem viveu do fogo não tem medo dele. */
+  assustar(origem: Vector3, seg = 1.3): void {
+    if (this.kind_ === "demonio" || this.kind_ === "conjurador" || this.kind_ === "sentinela") return;
+    if (this.medo > 0 || !this.health.alive || !this.rootNode || this.joelho > 0) return;
+    this.medo = seg * (this.nomeado || this.stats.poise > 60 ? 0.45 : 1);
+    this.fuga.copyFrom(this.rootNode.position).subtractInPlace(origem);
+    this.fuga.y = 0;
+    if (this.fuga.lengthSquared() < 1e-3) this.fuga.set(1, 0, 0);
+    this.fuga.normalize();
+    this.attack.cancel();
+    this.telegraph?.hide();
+    this.restoreEmissive();
+    this.attackUnblockable_ = false;
+    this.sm.to("cooldown");
+    this.aoSentir?.("fogo");
+  }
+  setBurning(on: boolean): void {
+    if (on && this.rootNode) this.assustar(this.rootNode.position.add(new Vector3(Math.sin(this.rootNode.rotation.y), 0, Math.cos(this.rootNode.rotation.y))));
+  }
+  /** Ouviu o próprio nome: deita-se devagar e dorme. Conta como derrotado, sem golpe. */
+  descansar(): void {
+    if (!this.health.alive) return;
+    this.descansou = true;
+    this.joelho = 0;
+    this.health.damage(this.health.max * 10);
+    this.hpBar?.set(0);
+    this.respawn = -1;
+    this.deadElapsed = -1.4; // deita antes de se desfazer
+    this.staggerTimer = 0;
+    this.attack.cancel();
+    this.telegraph?.hide();
+    this.restoreEmissive();
+    this.sm.to("dead");
+    const g = this.anims.awaken;
+    if (g) {
+      this.currentAnim?.stop();
+      const meio = g.from + (g.to - g.from) * 0.5;
+      g.start(false, -0.8, meio, g.from); // o despertar, ao contrário
+      this.currentAnim = g;
+    }
   }
 
   /** Arma que este inimigo DROPA ao morrer (captura de arma): brutamonte=clava, conjurador=cajado. */
@@ -286,7 +447,7 @@ export class Skeleton implements CombatTarget {
 
   /** Dano que este morto causa no heroi ao conectar o golpe (lido pelo CombatDirector). */
   get attackDamage(): number {
-    return this.stats.damage;
+    return Math.round(this.stats.damage * (this.tec?.dano ?? 1));
   }
 
   /** Está cambaleando (postura quebrada): parado e exposto. */
@@ -328,7 +489,7 @@ export class Skeleton implements CombatTarget {
 
   /** Em VACILO: vivo, carregado e com vida baixa (< 22%) - pode ser EXECUTADO (finisher). */
   get executable(): boolean {
-    return this.loaded && this.health.alive && !this.sm.is("dead") && this.health.fraction < 0.22;
+    return this.loaded && this.health.alive && !this.sm.is("dead") && (this.joelho > 0 || this.health.fraction < 0.22);
   }
 
   /** Posição do tronco (para o prompt de execução e VFX). */
@@ -338,7 +499,7 @@ export class Skeleton implements CombatTarget {
 
   /** Projetil disparado neste frame (inimigo ranged), consumido pelo CombatDirector. null = nada. */
   takeShot(): ShotSpec | null {
-    const s = this.shot;
+    const s = this.shot ?? this.tiros.shift() ?? null;
     this.shot = null;
     return s;
   }
@@ -418,8 +579,9 @@ export class Skeleton implements CombatTarget {
 
     // agora sim posiciona no spawn e enterra para a animação de emergir (sobe rasgando o chão).
     rootNode.position.copyFrom(spawn);
-    rootNode.position.y = spawn.y - RISE_DEPTH;
-    this.emergeTimer = EMERGE_SEC;
+    // Quem está no meio do trabalho já está de pé; os outros rompem o chão.
+    rootNode.position.y = this.rotina ? spawn.y : spawn.y - RISE_DEPTH;
+    this.emergeTimer = this.rotina ? 0 : EMERGE_SEC;
 
     const glow = this.scene.getGlowLayerByName("glow");
     const meshes = model.getChildMeshes(false) as AbstractMesh[];
@@ -459,14 +621,14 @@ export class Skeleton implements CombatTarget {
     outlineHierarchy(model, { worldWidth: this.stats.height * 0.016 });
     getActorLight(this.scene).include(model); // luz de aro dos atores (leitura do alto)
     this.contact = getContactShadows(this.scene).add(rootNode, Math.max(0.45, this.stats.height * 0.3));
-    this.contact.scale = 0;
+    this.contact.scale = this.rotina ? 1 : 0;
 
     for (const g of entries.animationGroups) g.stop();
     if (hum) {
       const lib = await loadAnimLibrary(this.scene);
       if (this.disposed) { this.dispose(); return; }
       const g = retargetClips(lib, model, "morto" + rootNode.uniqueId, {
-        idle: "Zombie_Idle_Loop", walk: "Zombie_Walk_Fwd_Loop", attack: hum.attack, hit: "Hit_Chest", death: "Death01", awaken: "LayToIdle",
+        idle: "Zombie_Idle_Loop", walk: "Zombie_Walk_Fwd_Loop", attack: hum.attack, hit: "Hit_Chest", death: "Death01", awaken: "LayToIdle", oficio: CLIPE_OFICIO[this.kind_] ?? "Idle_Loop",
       });
       this.anims = g;
       this.animGroups.push(...(Object.values(g) as AnimationGroup[]));
@@ -552,6 +714,7 @@ export class Skeleton implements CombatTarget {
       if (d > 0.4) { dmg *= 1.5; poiseMul = 1.5; } // costas
       else if (d > -0.4) dmg *= 1.2; // flanco
     }
+    if (this.rotina) { dmg *= SURPRESA; this.alertar(0); }
     if (this.staggered) dmg *= STAGGER_DMG_MUL; // cambaleado: leva mais dano (recompensa da quebra)
 
     const { died } = this.health.damage(dmg);
@@ -560,26 +723,117 @@ export class Skeleton implements CombatTarget {
     this.knock.set(dir.x * knockback * (blocked ? 0.3 : 1), 0, dir.z * knockback * (blocked ? 0.3 : 1));
     this.hpBar?.set(this.health.fraction);
     // POISE: golpes nao bloqueados drenam a postura; ao zerar, CAMBALEIA (interrompe o ataque).
-    if (!died && !blocked && poiseDamage > 0 && !this.staggered) {
+    if (!died && !blocked && poiseDamage > 0 && !this.staggered && this.firme <= 0) {
       this.poise -= poiseDamage * poiseMul;
       if (this.poise <= 0) this.beginStagger(STAGGER_SEC);
     }
+    // Quase sem forças, cai de joelhos uma vez: dá para acabar com ele ou devolver-lhe o nome.
+    if (!died && !this.jaAjoelhou && !this.nomeado && !this.respawns && this.health.fraction <= PRONTO_JOELHO) this.ajoelhar();
     if (died) {
+      this.joelho = 0;
       this.respawn = this.respawns ? RESPAWN_SEC : -1;
       this.deadElapsed = 0;
       this.staggerTimer = 0;
       this.sm.to("dead");
       this.telegraph?.hide();
       this.setAnim(this.anims.death, false);
-    } else if (!blocked && !this.staggered && this.sm.is("approach")) {
+    } else if (!blocked && !this.staggered && this.joelho <= 0 && this.sm.is("approach")) {
       this.setAnim(this.anims.hit, false);
     }
     return { guarded: blocked };
   }
 
+  private ajoelhar(): void {
+    this.jaAjoelhou = true;
+    this.joelho = JOELHO_SEC;
+    this.staggerTimer = 0;
+    this.medo = 0;
+    this.attack.cancel();
+    this.telegraph?.hide();
+    this.attackUnblockable_ = false;
+    this.hitHeroThisSwing = true;
+    this.shot = null;
+    this.restoreEmissive();
+    this.sm.to("cooldown");
+    const g = this.anims.awaken;
+    if (g) {
+      // Meio caminho entre deitado e de pé: a pose lê como alguém que caiu de joelhos.
+      this.currentAnim?.stop();
+      g.start(false, 1, g.from + (g.to - g.from) * 0.42, g.from + (g.to - g.from) * 0.5);
+      this.currentAnim = g;
+    }
+    this.aoSentir?.("joelho");
+  }
+
+  /** O trabalho de vida, repetido: anda entre os pontos, para, faz o gesto. Devolve se notou a heroína. */
+  private viverRotina(dt: number, dx: number, dz: number, dist: number): void {
+    const r = this.rotina!;
+    const root = this.rootNode!;
+    const fy = root.rotation.y - (this.stats.faceOffset ?? 0);
+    const frente = (dx / dist) * Math.sin(fy) + (dz / dist) * Math.cos(fy);
+    if (dist < VE_PERTO || (dist < VE_FRENTE && frente > 0.35)) return this.alertar();
+    if ((r.fala -= dt) <= 0) {
+      r.fala = 7 + Math.random() * 6;
+      this.aoSentir?.("rotina");
+    }
+    if (r.espera > 0) {
+      r.espera -= dt;
+      this.setAnim(this.anims[GESTO[this.kind_] ?? "idle"] ?? this.anims.idle, true);
+      if (r.espera <= 0) r.i = (r.i + 1) % r.pontos.length;
+      return;
+    }
+    const alvo = r.pontos[r.i % r.pontos.length]!;
+    const ax = alvo.x - root.position.x, az = alvo.z - root.position.z;
+    const d = Math.hypot(ax, az);
+    if (d < 0.35) {
+      r.espera = GESTO[this.kind_] ? 5 : 1.6 + Math.random() * 2;
+      return;
+    }
+    const passo = Math.min(d, this.stats.moveSpeed * (this.kind_ === "espreitador" ? 0.7 : 0.42) * dt);
+    root.position.x += (ax / d) * passo;
+    root.position.z += (az / d) * passo;
+    root.rotation.y = Math.atan2(ax, az) + (this.stats.faceOffset ?? 0);
+    this.setAnim(this.anims.walk, true);
+    const antes = d;
+    this.desviar(dt, ax / d, az / d);
+    if (Math.hypot(alvo.x - root.position.x, alvo.z - root.position.z) > antes - 1e-4) r.espera = 1; // preso num móvel: desiste deste ponto
+  }
+
+  /** Contorna os móveis: empurra para fora da caixa e escorrega pela lateral. */
+  private desviar(dt: number, dirX: number, dirZ: number): void {
+    const p = this.rootNode!.position;
+    // Preso num canto entre dois móveis: por um instante passa por eles, para nunca ficar inalcançável.
+    const andou = Math.hypot(p.x - this.ultX, p.z - this.ultZ);
+    this.ultX = p.x;
+    this.ultZ = p.z;
+    if (this.solto > 0) { this.solto -= dt; return; }
+    let tocou = false;
+    for (const o of this.obstaculos) {
+      const e = Math.min(p.x - o.minX, o.maxX - p.x, p.z - o.minZ, o.maxZ - p.z) + RAIO_CORPO;
+      if (e <= 0) continue;
+      const oe = p.x - o.minX + RAIO_CORPO, od = o.maxX - p.x + RAIO_CORPO, os = p.z - o.minZ + RAIO_CORPO, on = o.maxZ - p.z + RAIO_CORPO;
+      const m = Math.min(oe, od, os, on);
+      const desliza = this.stats.moveSpeed * dt * 0.8;
+      if (m === oe || m === od) {
+        p.x += m === oe ? -oe : od;
+        if (Math.abs(dirX) > Math.abs(dirZ)) p.z += (Math.abs(dirZ) > 0.12 ? Math.sign(dirZ) : os < on ? -1 : 1) * desliza;
+      } else {
+        p.z += m === os ? -os : on;
+        if (Math.abs(dirZ) > Math.abs(dirX)) p.x += (Math.abs(dirX) > 0.12 ? Math.sign(dirX) : oe < od ? -1 : 1) * desliza;
+      }
+      tocou = true;
+    }
+    const liquido = Math.hypot(p.x - this.fimX, p.z - this.fimZ);
+    this.fimX = p.x;
+    this.fimZ = p.z;
+    this.preso = tocou && andou > 1e-4 && liquido < this.stats.moveSpeed * dt * 0.3 ? this.preso + dt : 0;
+    if (this.preso > 0.8) { this.preso = 0; this.solto = 1.4; }
+  }
+
   /** Quebra de postura: cancela o golpe em curso, reseta o poise e deixa o inimigo exposto. */
   private beginStagger(seconds: number): void {
     this.staggerTimer = seconds;
+    this.firme = seconds + FIRME_SEC;
     this.poise = this.stats.poise;
     this.attack.cancel();
     this.telegraph?.hide();
@@ -603,7 +857,22 @@ export class Skeleton implements CombatTarget {
     if (combatDt <= 0) return false;
 
     this.decayReactions(combatDt);
+    this.firme = Math.max(0, this.firme - combatDt);
     this.clampPos(); // empurrão do knockback não joga o inimigo para fora do alcance
+
+    // De joelhos: espera. Se ninguém decide, ele se ergue com raiva e um resto de força.
+    if (this.joelho > 0 && !this.sm.is("dead")) {
+      this.joelho -= combatDt;
+      if (this.joelho <= 0) {
+        this.joelho = 0;
+        this.health.heal(this.health.max * 0.25);
+        this.hpBar?.set(this.health.fraction);
+        this.sm.to("approach");
+        this.setAnim(this.anims.idle, true);
+        this.aoSentir?.("levanta");
+      }
+      return false;
+    }
 
     // CAMBALEIO (poise quebrado): parado e exposto. Conta o tempo e não age.
     if (this.staggerTimer > 0) {
@@ -630,6 +899,39 @@ export class Skeleton implements CombatTarget {
     const fo = this.stats.faceOffset ?? 0;
     const beh = this.stats.behavior ?? "melee";
 
+    if (this.rotina) {
+      this.viverRotina(combatDt, dx, dz, dist);
+      this.clampPos();
+      return false;
+    }
+    if (this.susto > 0) {
+      this.susto -= combatDt;
+      root.rotation.y = Math.atan2(dx, dz) + fo;
+      return false;
+    }
+    if (this.medo > 0) {
+      this.medo -= combatDt;
+      const passo = this.stats.moveSpeed * 1.35 * combatDt;
+      root.position.x += this.fuga.x * passo;
+      root.position.z += this.fuga.z * passo;
+      root.rotation.y = Math.atan2(this.fuga.x, this.fuga.z) + fo;
+      this.setAnim(this.anims.walk, true);
+      this.desviar(combatDt, this.fuga.x, this.fuga.z);
+      this.clampPos();
+      return false;
+    }
+    this.tecT -= combatDt;
+    if (this.recuo > 0) {
+      this.recuo -= combatDt;
+      if (this.recuo <= 0) this.recuo = -2.5;
+      root.position.x -= (dx / dist) * 9 * combatDt;
+      root.position.z -= (dz / dist) * 9 * combatDt;
+      this.clampPos();
+      return false;
+    }
+    if (this.recuo < 0) this.recuo = Math.min(0, this.recuo + combatDt);
+    const passada = this.stats.moveSpeed * (1 - 0.45 * this.luz); // a luz de um candeeiro os abranda
+
     let struck = false;
     if (this.sm.is("attacking")) {
       root.rotation.y = Math.atan2(this.attackDir.x, this.attackDir.z) + fo;
@@ -643,12 +945,27 @@ export class Skeleton implements CombatTarget {
         }
       }
       this.attack.advance(combatDt);
-      if (beh !== "ranged") {
+      const tec = this.tec;
+      if (tec?.tipo === "investida" && this.attack.isActive) {
+        const v = (tec.tamanho / tec.active) * combatDt;
+        root.position.x += this.attackDir.x * v;
+        root.position.z += this.attackDir.z * v;
+        this.clampPos();
+      }
+      if (tec?.tipo === "investida" || tec?.tipo === "pisao") {
+        this.telegraph ??= new GroundTelegraph(this.scene, this.stats.attackRange);
+        const p = tec.tipo === "investida" ? this.partida : root.position;
+        this.telegraph.update(this.attack.current, this.attack.phaseProgress, p.x, p.y, p.z, this.attackDir.x, this.attackDir.z, this.attackUnblockable_, tec.tipo === "pisao" ? "circulo" : "faixa", tec.tamanho);
+      } else if (tec?.tipo === "reza") {
+        this.telegraph ??= new GroundTelegraph(this.scene, this.stats.attackRange);
+        this.telegraph.update(this.attack.current, this.attack.phaseProgress, root.position.x, root.position.y, root.position.z, 0, 1, false, "reza", 2.4);
+      } else if (beh !== "ranged" && !tec) {
         this.telegraph ??= new GroundTelegraph(this.scene, this.stats.attackRange);
         this.telegraph.update(this.attack.current, this.attack.phaseProgress, root.position.x, root.position.y, root.position.z, this.attackDir.x, this.attackDir.z, this.attackUnblockable_);
       }
       if (this.attack.isActive && !this.hitHeroThisSwing) {
-        if (beh === "ranged") {
+        if (tec) struck = this.executarTecnica(tec, dx, dz, dist);
+        else if (beh === "ranged") {
           // Dispara UM projetil, mirando o heroi no instante do disparo (o feixe e resolvido
           // pelo CombatDirector, que aplica i-frames/bloqueio como qualquer golpe).
           this.hitHeroThisSwing = true;
@@ -669,6 +986,7 @@ export class Skeleton implements CombatTarget {
         this.telegraph?.hide();
         if (this.attackUnblockable_) this.restoreEmissive(); // apaga a telegrafia vermelha
         this.attackUnblockable_ = false;
+        this.tec = null;
         this.sm.to("cooldown");
         this.setAnim(this.anims.idle, true);
       }
@@ -677,18 +995,28 @@ export class Skeleton implements CombatTarget {
       // Hit-and-run (skirmisher) ou manter distancia (ranged perto demais): RECUA no cooldown.
       const retreat = beh === "skirmisher" || (beh === "ranged" && dist < this.stats.approachUntil * 0.7);
       if (retreat) {
-        const step = this.stats.moveSpeed * combatDt;
+        const step = passada * combatDt;
         root.position.x -= (dx / dist) * step;
         root.position.z -= (dz / dist) * step;
         this.setAnim(this.anims.walk, true);
       } else {
         this.setAnim(this.anims.idle, true);
       }
-      if (this.sm.time >= this.stats.cooldownSec) this.sm.to("approach");
+      if (this.sm.time >= this.stats.cooldownSec * (1 + this.luz)) this.sm.to("approach");
     } else {
       root.rotation.y = Math.atan2(dx, dz) + fo;
-      if (dist > this.stats.approachUntil) {
-        const step = this.stats.moveSpeed * combatDt;
+      const tec = this.vez || beh === "ranged" ? this.escolherTecnica(dist) : null;
+      if (tec) this.comecarTecnica(tec, dx / dist, dz / dist);
+      else if (!this.vez && beh !== "ranged" && dist < 4.2) {
+        // Sem a vez: ronda a heroína a três passos, fechando o círculo com os outros.
+        const r = Math.max(-1, Math.min(1, (dist - 3.4) / 0.5));
+        const step = passada * 0.55 * combatDt;
+        const ux = (dx / dist) * r - (dz / dist) * this.giro, uz = (dz / dist) * r + (dx / dist) * this.giro;
+        root.position.x += ux * step;
+        root.position.z += uz * step;
+        this.setAnim(this.anims.walk, true);
+      } else if (dist > this.stats.approachUntil) {
+        const step = passada * combatDt;
         root.position.x += (dx / dist) * step;
         root.position.z += (dz / dist) * step;
         this.setAnim(this.anims.walk, true);
@@ -698,6 +1026,7 @@ export class Skeleton implements CombatTarget {
         this.setAnim(this.anims.idle, true);
       }
     }
+    if (!this.sm.is("attacking")) this.desviar(combatDt, dx / dist, dz / dist);
     // Coleira: nunca deixa o morto sair além de MAX_LEASH do spawn (evita o kite p/ fora
     // da sala -> inalcançável -> sala não limpa). Cobre recuo, aproximação e knockback.
     const lx = root.position.x - this.base.x;
@@ -713,16 +1042,47 @@ export class Skeleton implements CombatTarget {
     return struck;
   }
 
-  private startOverhead(dirX: number, dirZ: number): void {
+  private readonly partida = new Vector3();
+  private escolherTecnica(dist: number): Tecnica | null {
+    const t = TECNICAS[this.kind_];
+    if (!t || this.tecT > 0 || dist < t.de || dist > t.ate || this.stats.humanoid === undefined) return null;
+    return t;
+  }
+  private comecarTecnica(t: Tecnica, dirX: number, dirZ: number): void {
+    this.startOverhead(dirX, dirZ, t);
+    this.partida.copyFrom(this.rootNode!.position);
+    this.tecT = t.espera * (0.8 + Math.random() * 0.5);
+  }
+  /** Um quadro da janela ativa de uma técnica. Devolve se feriu a heroína de perto. */
+  private executarTecnica(t: Tecnica, dx: number, dz: number, dist: number): boolean {
+    const p = this.rootNode!.position;
+    const o = { ox: p.x, oy: p.y + this.torsoY, oz: p.z, speed: this.stats.projectileSpeed ?? 9, damage: this.attackDamage };
+    if (t.tipo === "investida" ? dist > 1.35 : t.tipo === "pisao" && dist > t.tamanho) return false;
+    this.hitHeroThisSwing = true;
+    if (t.tipo === "leque") {
+      const a = Math.atan2(dx, dz);
+      this.tiros.push(...[-0.3, 0, 0.3].map((d) => ({ ...o, dx: Math.sin(a + d), dz: Math.cos(a + d) })));
+    } else if (t.tipo === "brasa") this.tiros.push({ ...o, dx: dx / dist, dz: dz / dist, cai: { x: p.x + dx, z: p.z + dz, r: t.tamanho } });
+    else if (t.tipo === "reza") this.rezou = true;
+    return t.tipo === "investida" || t.tipo === "pisao";
+  }
+
+  /** Técnica sendo preparada agora (para ensinar na primeira vez). */
+  get tecnicaEmCurso(): Tecnica | null {
+    return this.tec && this.attack.isBusy ? this.tec : null;
+  }
+
+  private startOverhead(dirX: number, dirZ: number, tec: Tecnica | null = null): void {
+    this.tec = tec;
     this.attackDir.set(dirX, 0, dirZ);
     this.hitHeroThisSwing = false;
     // Tipos pesados às vezes carregam um golpe INQUEBRÁVEL (ignora bloqueio; força esquiva).
     // Só melee inquebrável (ranged dispara projétil esquivável, sem conceito de bloqueio).
-    this.attackUnblockable_ = !!this.stats.canUnblockable && (this.stats.behavior ?? "melee") !== "ranged" && Math.random() < UNBLOCKABLE_CHANCE;
-    this.attack.start(this.stats.overhead);
+    this.attackUnblockable_ = tec ? !!tec.inquebravel : !!this.stats.canUnblockable && (this.stats.behavior ?? "melee") !== "ranged" && Math.random() < UNBLOCKABLE_CHANCE;
+    this.attack.start(tec ?? this.stats.overhead);
     this.sm.to("attacking");
     this.setAnim(this.anims.attack, false);
-    tellSound(this.attackUnblockable_ ? "unblock" : (this.stats.tellProfile ?? "basic"));
+    tellSound(tec?.tipo === "reza" ? "cast" : this.attackUnblockable_ ? "unblock" : (this.stats.tellProfile ?? "basic"));
   }
 
   private decayReactions(dt: number): void {
